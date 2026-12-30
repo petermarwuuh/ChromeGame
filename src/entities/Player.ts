@@ -61,6 +61,14 @@ export class Player extends Phaser.GameObjects.Sprite {
     this.setFrame(RUNNER_FRAME.crash);
   }
 
+  /** Quick deformation that springs back; a value above 1 stretches upwards. */
+  private squash(stretch: number): void {
+    const base = 1 / TEXTURE_SCALE;
+    this.scene.tweens.killTweensOf(this);
+    this.setScale(base * (2 - stretch), base * stretch);
+    this.scene.tweens.add({ targets: this, scaleX: base, scaleY: base, duration: 220, ease: 'Back.easeOut' });
+  }
+
   /** Advances the jump. The integration is exact, so the arc is identical at any frame rate. */
   step(dt: number, speed: number): PlayerEvent {
     let event: PlayerEvent = null;
@@ -70,6 +78,7 @@ export class Player extends Phaser.GameObjects.Sprite {
       this.velocity = -JUMP_VELOCITY;
       this.jumpBuffer = 0;
       this.stop();
+      this.squash(1.18);
       event = 'jump';
     }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
@@ -83,6 +92,7 @@ export class Player extends Phaser.GameObjects.Sprite {
         this.grounded = true;
         if (!this.crashed) {
           this.play(RUN_ANIMATION);
+          this.squash(0.84);
           event = 'land';
         }
       } else if (!this.crashed) {

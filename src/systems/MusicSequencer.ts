@@ -16,6 +16,7 @@ export class MusicSequencer {
   private timer: number | null = null;
   private step = 0;
   private nextTime = 0;
+  private intensity = 0;
 
   constructor(
     private readonly context: AudioContext,
@@ -32,6 +33,11 @@ export class MusicSequencer {
     this.nextTime = this.context.currentTime + 0.05;
     this.output.gain.setTargetAtTime(MUSIC_VOLUME, this.context.currentTime, 0.05);
     this.timer = window.setInterval(() => this.schedule(), TIMER_MS);
+  }
+
+  /** 0 is calm, 1 is the full arrangement. */
+  setIntensity(level: number): void {
+    this.intensity = level;
   }
 
   stop(): void {
@@ -58,10 +64,11 @@ export class MusicSequencer {
     const arpeggio = bar === 0 ? ARPEGGIO : ARPEGGIO_MAJOR;
 
     if (beat % 4 === 0) this.kick(time);
-    if (beat % 4 === 2) this.hat(time);
+    if (beat % 4 === 2 || (this.intensity > 0.35 && beat % 2 === 1)) this.hat(time);
+    if (this.intensity > 0.6 && beat % 8 === 4) this.snare(time);
     if (beat % 2 === 0) {
-      this.note('sawtooth', toFrequency(root - 12), time, 0.17, 0.3, 420);
-      this.note('square', toFrequency(root + 12 + arpeggio[beat / 2]), time, 0.13, 0.07, 2200);
+      this.note('sawtooth', toFrequency(root - 12), time, 0.17, 0.3, 420 + this.intensity * 900);
+      this.note('square', toFrequency(root + 12 + arpeggio[beat / 2]), time, 0.13, 0.07 + this.intensity * 0.04, 2200 + this.intensity * 2500);
     }
   }
 
@@ -102,6 +109,17 @@ export class MusicSequencer {
     source.connect(filter).connect(this.envelope(time, 0.05, 0.12));
     source.start(time);
     source.stop(time + 0.06);
+  }
+
+  private snare(time: number): void {
+    const source = this.context.createBufferSource();
+    const filter = this.context.createBiquadFilter();
+    source.buffer = this.noise;
+    filter.type = 'bandpass';
+    filter.frequency.value = 1900;
+    source.connect(filter).connect(this.envelope(time, 0.14, 0.4));
+    source.start(time);
+    source.stop(time + 0.16);
   }
 
   private envelope(time: number, duration: number, volume: number): GainNode {

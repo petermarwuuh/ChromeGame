@@ -1,4 +1,4 @@
-/** Colour language: cyan is you, magenta is danger, violet is the city. */
+/** Colour language: cyan is you, magenta is danger, gold is a reward. */
 export const COLORS = {
   void: '#05060f',
   navy: '#0a0f26',
@@ -6,6 +6,7 @@ export const COLORS = {
   cyan: '#22e6ff',
   violet: '#8b5cff',
   magenta: '#ff2e9a',
+  gold: '#ffd23e',
   text: '#e8f6ff',
   muted: '#93a4cf',
 } as const;

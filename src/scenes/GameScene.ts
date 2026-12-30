@@ -1,19 +1,39 @@
 import * as Phaser from 'phaser';
-import { CRUISE_SPEED, MAX_FRAME_SECONDS, MAX_STEP_SECONDS, RESTART_LOCK_MS } from '../config/gameConfig';
+import {
+  CRUISE_SPEED,
+  MAX_FRAME_SECONDS,
+  MAX_STEP_SECONDS,
+  PLAYER,
+  RESTART_LOCK_MS,
+  SCORE,
+} from '../config/gameConfig';
+import { COLORS } from '../config/theme';
 import { GameState } from '../core/gameState';
+import { vibrate } from '../core/haptics';
 import { audio, gameState, scores, viewport } from '../core/services';
+import type { Obstacle } from '../entities/Obstacle';
+import type { PickupKind } from '../entities/Pickup';
 import { Player } from '../entities/Player';
+import { ComboManager } from '../systems/ComboManager';
 import { DifficultyManager } from '../systems/DifficultyManager';
 import { InputController } from '../systems/InputController';
 import { ObstacleManager } from '../systems/ObstacleManager';
+import { PickupManager } from '../systems/PickupManager';
+import { ZoneManager } from '../systems/ZoneManager';
 import { Hud } from '../ui/Hud';
+import { Popups } from '../ui/Popups';
 import { Backdrop } from '../world/Backdrop';
 import { Effects } from '../world/Effects';
 import { Ground } from '../world/Ground';
 import { bindLayout } from './bindLayout';
 import { SCENES } from './sceneKeys';
 
-const SHAKE_PIXELS = 12;
+/** What the game-over screen shows about the last run. */
+export interface RunSummary {
+  readonly cells: number;
+  readonly bestChain: number;
+  readonly zone: number;
+}
 
 const OVERLAYS: Partial<Record<GameState, string>> = {
   MENU: SCENES.menu,
@@ -27,12 +47,19 @@ const OVERLAYS: Partial<Record<GameState, string>> = {
  */
 export class GameScene extends Phaser.Scene {
   private readonly difficulty = new DifficultyManager();
+  private readonly combo = new ComboManager();
+  private readonly zones = new ZoneManager();
   private backdrop!: Backdrop;
   private ground!: Ground;
   private effects!: Effects;
   private player!: Player;
   private obstacles!: ObstacleManager;
+  private pickups!: PickupManager;
+  private popups!: Popups;
   private hud!: Hud;
+  private shielded = false;
+  private cells = 0;
+  private recordAnnounced = false;
   /** Origin sits on the running surface, so children use ground-relative Y. */
   private track!: Phaser.GameObjects.Container;
   /** Speed at which the scenery moves; coasts to a stop after a crash. */
@@ -46,15 +73,23 @@ export class GameScene extends Phaser.Scene {
     this.backdrop = new Backdrop(this);
     this.ground = new Ground(this);
     this.track = this.add.container(0, 0);
-    this.obstacles = new ObstacleManager(this, this.track);
+    this.pickups = new PickupManager(this, this.track);
+    this.obstacles = new ObstacleManager(this, this.track, (obstacle, gap) => {
+      const { speed, elapsed } = this.difficulty;
+      this.pickups.decorate(obstacle, gap, speed, elapsed, this.shielded);
+    });
     this.player = new Player(this);
     this.effects = new Effects(this, this.track);
     this.track.add(this.player);
+    this.popups = new Popups(this, this.track);
+    this.backdrop.recolor(this.zones.palette);
+    this.ground.usePalette(this.zones.palette);
     this.hud = new Hud(this);
 
     bindLayout(this, () => {
       this.track.setY(viewport.groundY);
       this.backdrop.layout(viewport);
+      this.backdrop.recolor(this.zones.palette);
       this.ground.layout(viewport);
       this.effects.layout(viewport);
       this.hud.layout(viewport);
@@ -101,6 +136,9 @@ export class GameScene extends Phaser.Scene {
         return;
     }
     this.obstacles.animate(time / 1000);
+    this.pickups.animate(time / 1000);
+    this.effects.follow(this.player, this.shielded, this.scrollSpeed, frame, time / 1000);
+    if (this.zones.update(frame)) this.backdrop.recolor(this.zones.palette);
     this.backdrop.scroll(this.scrollSpeed * frame);
     this.ground.scroll(this.scrollSpeed * frame);
   }
@@ -108,28 +146,88 @@ export class GameScene extends Phaser.Scene {
   private updateRun(frame: number): void {
     const steps = Math.ceil(frame / MAX_STEP_SECONDS);
     const dt = frame / steps;
-    for (let i = 0; i < steps; i++) {
-      this.difficulty.advance(dt);
-      const event = this.player.step(dt, this.difficulty.speed);
-      if (event === 'jump') {
-        audio.playJump();
-        this.effects.takeOff();
-      } else if (event === 'land') {
-        this.effects.land();
-      }
+    for (let i = 0; i < steps && gameState.is(GameState.Playing); i++) this.stepRun(dt);
 
-      this.obstacles.step(dt, this.difficulty, viewport.width);
-      if (scores.advance(dt, this.difficulty.speed)) {
-        audio.playMilestone();
-        this.hud.celebrate();
-      }
-      if (this.obstacles.hitsPlayer(this.player.y)) {
-        gameState.transition(GameState.GameOver);
-        break;
-      }
-    }
     this.hud.setScore(scores.current);
+    this.hud.setCombo(this.combo);
     this.scrollSpeed = this.difficulty.speed;
+  }
+
+  private stepRun(dt: number): void {
+    this.difficulty.advance(dt);
+    const { speed } = this.difficulty;
+
+    const event = this.player.step(dt, speed);
+    if (event === 'jump') {
+      audio.playJump();
+      this.effects.takeOff();
+    } else if (event === 'land') {
+      this.effects.land();
+    }
+
+    this.obstacles.step(dt, this.difficulty, viewport.width);
+    this.pickups.step(speed * dt);
+    this.combo.advance(dt);
+    scores.advance(dt, speed);
+    this.pickups.collect(this.player.y, this.handlePickup);
+    if (this.obstacles.checkNearMiss()) this.rewardNearMiss();
+    this.checkProgress();
+
+    const hit = this.obstacles.findHit(this.player.y);
+    if (!hit) return;
+    if (this.shielded) this.breakShield(hit);
+    else gameState.transition(GameState.GameOver);
+  }
+
+  private readonly handlePickup = (kind: PickupKind, x: number, y: number): void => {
+    this.effects.collect(x, y);
+    if (kind === 'cell') {
+      this.cells++;
+      this.combo.add();
+      scores.addBonus(SCORE.cell * this.combo.multiplier);
+      audio.playCell(this.combo.chain);
+      return;
+    }
+    audio.playShieldUp();
+    if (this.shielded) {
+      scores.addBonus(SCORE.spareShield);
+      this.popups.show(x, y - 30, `+${SCORE.spareShield}`, COLORS.cyan);
+    } else {
+      this.shielded = true;
+      this.popups.show(x, y - 30, 'SHIELD', COLORS.cyan);
+    }
+  };
+
+  private rewardNearMiss(): void {
+    this.combo.add();
+    const points = SCORE.nearMiss * this.combo.multiplier;
+    scores.addBonus(points);
+    audio.playNearMiss();
+    this.popups.show(PLAYER.x + 24, this.player.y - 100, `CLOSE! +${points}`, COLORS.text);
+  }
+
+  /** Announces a new zone or a new record; the record wins if both happen at once. */
+  private checkProgress(): void {
+    if (this.zones.reach(this.difficulty.elapsed)) {
+      audio.playFanfare();
+      this.hud.announce(this.zones.name, COLORS.text);
+    }
+    if (!this.recordAnnounced && scores.best > 0 && scores.current > scores.best) {
+      this.recordAnnounced = true;
+      audio.playFanfare();
+      this.hud.announce('NEW RECORD', COLORS.gold);
+    }
+    audio.setMusicIntensity(this.difficulty.level);
+  }
+
+  /** The shield destroys the obstacle, so there is nothing left to hit straight afterwards. */
+  private breakShield(obstacle: Obstacle): void {
+    this.shielded = false;
+    this.effects.smash(obstacle.x, -40);
+    this.obstacles.remove(obstacle);
+    audio.playShieldBreak();
+    vibrate(50);
+    this.shake(160, 7);
   }
 
   private jump(): void {
@@ -164,14 +262,28 @@ export class GameScene extends Phaser.Scene {
     }
 
     const overlay = OVERLAYS[next];
-    if (overlay) this.scene.launch(overlay);
+    if (!overlay) return;
+    const summary: RunSummary = {
+      cells: this.cells,
+      bestChain: this.combo.bestChain,
+      zone: this.zones.number,
+    };
+    this.scene.launch(overlay, summary);
   }
 
   private resetWorld(): void {
     this.cameras.main.resetFX();
     this.difficulty.reset();
     this.obstacles.reset(viewport.width);
+    this.pickups.reset();
+    this.combo.reset();
+    this.zones.reset();
+    this.popups.clear();
+    this.effects.clear();
     this.player.reset();
+    this.shielded = false;
+    this.cells = 0;
+    this.recordAnnounced = false;
   }
 
   private beginRun(): void {
@@ -188,13 +300,19 @@ export class GameScene extends Phaser.Scene {
     this.player.crash();
     this.effects.crash(this.player.y);
     this.hud.hide();
-    // Phaser scales shake by canvas size and zoom; undo both to get a fixed, overscan-safe distance.
-    const { canvasWidth, canvasHeight, renderScale } = viewport;
-    const shake = new Phaser.Math.Vector2(
-      SHAKE_PIXELS / (canvasWidth * renderScale),
-      SHAKE_PIXELS / (canvasHeight * renderScale),
-    );
-    this.cameras.main.shake(260, shake);
+    this.shake(260, 12);
+    vibrate(140);
     this.cameras.main.flash(180, 255, 46, 154);
+  }
+
+  /** `pixels` must stay below OVERSCAN. */
+  private shake(duration: number, pixels: number): void {
+    // Phaser scales shake by canvas size and zoom; undo both to get a fixed distance.
+    const { canvasWidth, canvasHeight, renderScale } = viewport;
+    const intensity = new Phaser.Math.Vector2(
+      pixels / (canvasWidth * renderScale),
+      pixels / (canvasHeight * renderScale),
+    );
+    this.cameras.main.shake(duration, intensity);
   }
 }

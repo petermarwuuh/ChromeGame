@@ -6,7 +6,10 @@ import { OBSTACLE_PADDING, obstacleTexture } from '../graphics/obstacleArt';
 
 /** A reusable obstacle. `x` is its centre; `y` is relative to the ground. */
 export class Obstacle extends Phaser.GameObjects.Image {
+  /** Set once the runner is safely past. */
+  passed = false;
   private definition: ObstacleDefinition = OBSTACLES[0];
+  private closest = Infinity;
 
   constructor(scene: Phaser.Scene) {
     super(scene, 0, 0, obstacleTexture(OBSTACLES[0].kind));
@@ -23,6 +26,8 @@ export class Obstacle extends Phaser.GameObjects.Image {
 
   activate(definition: ObstacleDefinition, left: number): void {
     this.definition = definition;
+    this.passed = false;
+    this.closest = Infinity;
     this.setTexture(obstacleTexture(definition.kind));
     const paddedHeight = definition.height + OBSTACLE_PADDING * 2;
     this.setOrigin(0.5, (definition.height + OBSTACLE_PADDING) / paddedHeight);
@@ -41,6 +46,11 @@ export class Obstacle extends Phaser.GameObjects.Image {
     this.alpha = 0.92 + Math.sin(seconds * 17 + this.definition.width) * 0.08;
   }
 
+  /** Smallest gap left above the obstacle while the runner was over it. */
+  get clearance(): number {
+    return this.closest;
+  }
+
   hits(playerY: number): boolean {
     const { width, height, elevation, inset } = this.definition;
     const halfReach = width / 2 - inset + PLAYER.hitbox.width / 2;
@@ -48,6 +58,7 @@ export class Obstacle extends Phaser.GameObjects.Image {
 
     const top = -(elevation + height - inset);
     const bottom = -elevation;
+    this.closest = Math.min(this.closest, top - playerY);
     return playerY > top && playerY - PLAYER.hitbox.height < bottom;
   }
 }

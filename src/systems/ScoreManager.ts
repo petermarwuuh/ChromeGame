@@ -24,11 +24,13 @@ export class ScoreManager {
     this.newBest = false;
   }
 
-  /** Adds points for `dt` seconds survived. Returns true when a milestone was passed. */
-  advance(dt: number, speed: number): boolean {
-    const before = Math.floor(this.points / SCORE.milestone);
+  /** Adds points for `dt` seconds survived. */
+  advance(dt: number, speed: number): void {
     this.points += SCORE.pointsPerSecond * (speed / DIFFICULTY.startSpeed) * dt;
-    return Math.floor(this.points / SCORE.milestone) > before;
+  }
+
+  addBonus(points: number): void {
+    this.points += points;
   }
 
   /** Call once when a run ends. */

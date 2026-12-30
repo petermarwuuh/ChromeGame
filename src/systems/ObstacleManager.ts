@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { DIFFICULTY, PLAYER } from '../config/gameConfig';
+import { DIFFICULTY, NEAR_MISS_CLEARANCE, PLAYER } from '../config/gameConfig';
 import { OBSTACLES, type ObstacleDefinition } from '../config/obstacles';
 import { Obstacle } from '../entities/Obstacle';
 import type { DifficultyManager } from './DifficultyManager';
@@ -25,6 +25,8 @@ export class ObstacleManager {
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly layer: Phaser.GameObjects.Container,
+    /** Called for each new obstacle with the free distance that follows it. */
+    private readonly onSpawn: (obstacle: Obstacle, gap: number) => void,
   ) {}
 
   get obstacles(): readonly Obstacle[] {
@@ -54,11 +56,29 @@ export class ObstacleManager {
     for (const obstacle of this.active) obstacle.animate(seconds);
   }
 
-  hitsPlayer(playerY: number): boolean {
+  findHit(playerY: number): Obstacle | null {
     for (const obstacle of this.active) {
-      if (obstacle.hits(playerY)) return true;
+      if (obstacle.hits(playerY)) return obstacle;
+    }
+    return null;
+  }
+
+  /** Marks obstacles the runner has cleared. Returns true if one was a near miss. */
+  checkNearMiss(): boolean {
+    for (const obstacle of this.active) {
+      if (obstacle.passed || obstacle.right > PLAYER.x - PLAYER.hitbox.width / 2) continue;
+      obstacle.passed = true;
+      if (obstacle.clearance < NEAR_MISS_CLEARANCE) return true;
     }
     return false;
+  }
+
+  /** Takes a destroyed obstacle off the track. */
+  remove(obstacle: Obstacle): void {
+    const index = this.active.indexOf(obstacle);
+    if (index < 0) return;
+    this.active.splice(index, 1);
+    this.recycle(obstacle);
   }
 
   private spawn(difficulty: DifficultyManager): void {
@@ -67,7 +87,9 @@ export class ObstacleManager {
     obstacle.activate(definition, this.nextLeft);
     this.active.push(obstacle);
     this.previous = definition;
-    this.nextLeft = obstacle.right + this.gap(difficulty);
+    const gap = this.gap(difficulty);
+    this.nextLeft = obstacle.right + gap;
+    this.onSpawn(obstacle, gap);
   }
 
   private gap({ level, speed }: DifficultyManager): number {

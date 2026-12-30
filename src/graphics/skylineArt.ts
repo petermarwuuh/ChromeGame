@@ -1,5 +1,4 @@
 import * as Phaser from 'phaser';
-import { COLORS } from '../config/theme';
 import { bake } from './bake';
 
 /** One repeat of a skyline layer, in logical pixels. */
@@ -11,22 +10,21 @@ interface SkylineStyle {
   readonly minWidth: number;
   readonly maxWidth: number;
   readonly minRise: number;
-  readonly top: string;
-  readonly bottom: string;
-  readonly edge: string;
-  readonly edgeAlpha: number;
-  readonly windowAlpha: number;
+  /** Wall gradient from roof to street, or null to draw only the lights. */
+  readonly body: readonly [string, string] | null;
+  /** Strength of roof edges and windows; 0 leaves them out. */
+  readonly lightAlpha: number;
 }
 
-export function bakeSkylines(scene: Phaser.Scene, farKey: string, nearKey: string): void {
+/** The far layer and the lights are drawn in greys, so that each zone can tint them. */
+export function bakeSkylines(scene: Phaser.Scene, farKey: string, nearKey: string, lightsKey: string): void {
   bakeSkyline(scene, farKey, {
     seed: 'nexo-far', height: SKYLINE.farHeight, minWidth: 34, maxWidth: 76, minRise: 0.3,
-    top: '#1b1650', bottom: '#2a1a60', edge: COLORS.violet, edgeAlpha: 0.35, windowAlpha: 0.22,
+    body: ['#5c5c5c', '#8a8a8a'], lightAlpha: 0.4,
   });
-  bakeSkyline(scene, nearKey, {
-    seed: 'nexo-near', height: SKYLINE.nearHeight, minWidth: 48, maxWidth: 104, minRise: 0.2,
-    top: '#090d26', bottom: '#0d1235', edge: COLORS.cyan, edgeAlpha: 0.45, windowAlpha: 0.5,
-  });
+  const near = { seed: 'nexo-near', height: SKYLINE.nearHeight, minWidth: 48, maxWidth: 104, minRise: 0.2 };
+  bakeSkyline(scene, nearKey, { ...near, body: ['#080b1c', '#0c1026'], lightAlpha: 0 });
+  bakeSkyline(scene, lightsKey, { ...near, body: null, lightAlpha: 0.6 });
 }
 
 /** Buildings never cross the texture edge, so the layer repeats without a seam. */
@@ -63,18 +61,21 @@ function drawBuilding(
     if (!cutLeft) ctx.lineTo(x + width - 1, top + cut);
   };
 
-  const gradient = ctx.createLinearGradient(0, top, 0, style.height);
-  gradient.addColorStop(0, style.top);
-  gradient.addColorStop(1, style.bottom);
-  ctx.fillStyle = gradient;
-  ctx.beginPath();
-  roof();
-  ctx.lineTo(x + width - 1, style.height);
-  ctx.lineTo(x + 1, style.height);
-  ctx.fill();
+  if (style.body) {
+    const gradient = ctx.createLinearGradient(0, top, 0, style.height);
+    gradient.addColorStop(0, style.body[0]);
+    gradient.addColorStop(1, style.body[1]);
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    roof();
+    ctx.lineTo(x + width - 1, style.height);
+    ctx.lineTo(x + 1, style.height);
+    ctx.fill();
+  }
 
-  ctx.globalAlpha = style.edgeAlpha;
-  ctx.strokeStyle = style.edge;
+  // Random values are drawn even for unlit layers, so layers sharing a seed stay aligned.
+  ctx.globalAlpha = style.lightAlpha * 0.75;
+  ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 1.25;
   ctx.beginPath();
   roof();
@@ -85,11 +86,11 @@ function drawBuilding(
   }
   ctx.stroke();
 
+  ctx.fillStyle = '#ffffff';
   for (let wy = top + cut + 12; wy < style.height - 10; wy += 13) {
     for (let wx = x + 9; wx < x + width - 13; wx += 11) {
       if (random.frac() > 0.2) continue;
-      ctx.globalAlpha = style.windowAlpha * random.realInRange(0.4, 1);
-      ctx.fillStyle = random.pick([COLORS.cyan, COLORS.violet, COLORS.violet, COLORS.magenta]);
+      ctx.globalAlpha = style.lightAlpha * random.realInRange(0.25, 1);
       ctx.fillRect(wx, wy, 5, 3);
     }
   }

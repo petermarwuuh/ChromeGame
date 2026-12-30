@@ -61,9 +61,39 @@ export class AudioManager {
     this.tone('sine', 520, 1240, 0.12, 0.12);
   }
 
-  playMilestone(): void {
-    this.tone('triangle', 880, 880, 0.1, 0.2);
-    this.tone('triangle', 1318, 1318, 0.18, 0.2, 0.09);
+  /** 0 is calm, 1 is the full arrangement. */
+  setMusicIntensity(level: number): void {
+    this.music?.setIntensity(level);
+  }
+
+  /** Climbs a pentatonic scale as the chain grows, so a combo plays a melody. */
+  playCell(chain: number): void {
+    const step = Math.min(chain, 14);
+    const note = 72 + Math.floor(step / 5) * 12 + [0, 2, 4, 7, 9][step % 5];
+    const frequency = 440 * 2 ** ((note - 69) / 12);
+    this.tone('triangle', frequency, frequency, 0.14, 0.17);
+    this.tone('sine', frequency * 2, frequency * 2, 0.08, 0.08, 0.03);
+  }
+
+  playNearMiss(): void {
+    this.tone('sawtooth', 900, 1800, 0.12, 0.07);
+    this.tone('triangle', 1175, 1175, 0.16, 0.16, 0.06);
+  }
+
+  playShieldUp(): void {
+    this.tone('triangle', 330, 990, 0.3, 0.22);
+    this.tone('sine', 660, 1980, 0.35, 0.12, 0.05);
+  }
+
+  playShieldBreak(): void {
+    this.tone('square', 900, 90, 0.3, 0.2);
+    this.tone('triangle', 1600, 300, 0.25, 0.2);
+  }
+
+  playFanfare(): void {
+    [523, 659, 784, 1047].forEach((frequency, index) => {
+      this.tone('triangle', frequency, frequency, 0.24, 0.17, index * 0.07);
+    });
   }
 
   playClick(): void {

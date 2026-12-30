@@ -39,7 +39,33 @@ export const DIFFICULTY = {
 export const SCORE = {
   /** Points per second at the starting speed; scales with speed. */
   pointsPerSecond: 12,
-  milestone: 250,
+  cell: 2,
+  nearMiss: 5,
+  /** Awarded for a shield picked up while one is already active. */
+  spareShield: 25,
+} as const;
+
+export const COMBO = {
+  /** Every this many links raise the multiplier by one. */
+  linksPerLevel: 8,
+  maxMultiplier: 5,
+  /** Seconds without a new link before the chain breaks. */
+  timeout: 3.4,
+} as const;
+
+/** Clearing an obstacle with less room than this counts as a near miss. */
+export const NEAR_MISS_CLEARANCE = 16;
+
+export const PICKUPS = {
+  /** Chance of cells above an obstacle, and on the ground after it. */
+  arcChance: 0.7,
+  lineChance: 0.45,
+  /** Seconds of travel between the cells of an arc. */
+  arcStep: 0.095,
+  lineSpacing: 42,
+  reach: { x: 32, y: 50 },
+  firstShieldAt: 16,
+  shieldInterval: 28,
 } as const;
 
 /** Scenery drawn past every screen edge, so camera shake never exposes a gap. */
