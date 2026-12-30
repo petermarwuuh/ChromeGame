@@ -15,6 +15,25 @@ npm run preview    # serve the production build locally
 
 To play on a phone on the same network, run `npm run dev -- --host`.
 
+## Install on an Android phone over USB
+
+Needs Node.js 24+, JDK 21, the Android SDK (`ANDROID_HOME` set) and a phone with USB debugging enabled.
+
+```bash
+adb devices                # the phone should be listed as "device"
+npm run android:install    # builds the game and installs the NEXORUN app
+```
+
+The app works offline once installed. Run the same command again to update it.
+
+## How to score
+
+- Surviving earns points, faster as the speed rises.
+- **Gold cells** and **near misses** build a chain. Every 8 links raise the multiplier, up to x5; the
+  chain breaks if the timer bar runs out.
+- A **shield** absorbs one crash and destroys the obstacle.
+- Every 20 seconds the run enters a new **zone** with its own colours.
+
 ## Controls
 
 | Action         | Desktop                       | Touch               |
@@ -29,17 +48,18 @@ To play on a phone on the same network, run `npm run dev -- --host`.
 ```
 src/
   main.ts      Boots Phaser
-  config/      Gameplay tuning, obstacle table, colours
+  config/      Gameplay tuning, obstacle table, zones, colours
   core/        Game state machine, viewport scaling, storage, shared services
   scenes/      Boot, Game (the world) and the Menu / Pause / GameOver overlays
-  entities/    Player, Obstacle
-  systems/     Input, obstacles, difficulty, score, audio, music
+  entities/    Player, Obstacle, Pickup
+  systems/     Input, obstacles, pickups, combo, zones, difficulty, score, audio, music
   world/       Parallax backdrop, ground, particles
   graphics/    Original artwork, drawn in code at start-up
   ui/          HUD, buttons, text
 ```
 
 - **Tuning:** speeds, jump feel, spacing and scoring are in `src/config/gameConfig.ts`.
+- **New zone:** add a palette to `src/config/zones.ts`.
 - **New obstacle:** add a row to `src/config/obstacles.ts` and a painter to `src/graphics/obstacleArt.ts`.
 - **Recorded audio:** sounds are synthesised in `src/systems/AudioManager.ts`; replace the body of a
   `play...` method to use a file instead.
