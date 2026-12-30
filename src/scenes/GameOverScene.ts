@@ -14,16 +14,16 @@ export class GameOverScene extends OverlayScene {
   }
 
   protected build(): void {
-    const { cells, bestChain, zone } = this.sys.settings.data as RunSummary;
+    const { cells, bestChain, zone, unlocked } = this.sys.settings.data as RunSummary;
     const title = createLabel(this, 0, -182, 'GAME OVER', { size: 50, weight: 700, color: COLORS.magenta, spacing: 5 });
     const caption = createLabel(this, 0, -130, 'SCORE', { size: 15, color: COLORS.muted, spacing: 4 });
     const score = createLabel(this, 0, -88, String(scores.current), { size: 64, weight: 700 });
     const best = scores.isNewBest
       ? createLabel(this, 0, -40, 'NEW BEST SCORE', { size: 18, weight: 700, color: COLORS.gold, spacing: 3 })
       : createLabel(this, 0, -40, this.bestLine(), { size: 18, color: COLORS.text, spacing: 1 });
-    const stats = createLabel(this, 0, -8, `CELLS ${cells}     CHAIN ${bestChain}     ZONE ${zone}`, {
+    const stats = createLabel(this, 0, -8, unlocked ? `NEW RUNNER UNLOCKED: ${unlocked}` : `CELLS ${cells}     CHAIN ${bestChain}     ZONE ${zone}`, {
       size: 15,
-      color: COLORS.muted,
+      color: unlocked ? COLORS.gold : COLORS.muted,
       spacing: 1,
     });
     const restart = new Button(this, 0, 56, {

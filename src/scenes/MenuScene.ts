@@ -7,6 +7,7 @@ import { LOGO_SIZE } from '../graphics/logoArt';
 import { TEXTURES } from '../graphics/textures';
 import { Button } from '../ui/Button';
 import { ICON_BUTTON_SIZE, SoundButton } from '../ui/IconButtons';
+import { SkinPicker } from '../ui/SkinPicker';
 import { createLabel } from '../ui/text';
 import { OverlayScene } from './OverlayScene';
 import { SCENES } from './sceneKeys';
@@ -14,6 +15,7 @@ import { SCENES } from './sceneKeys';
 export class MenuScene extends OverlayScene {
   private logo!: Phaser.GameObjects.Image;
   private soundButton!: SoundButton;
+  private picker!: SkinPicker;
   private controls!: Phaser.GameObjects.Text;
 
   constructor() {
@@ -32,9 +34,10 @@ export class MenuScene extends OverlayScene {
     });
     const best = createLabel(this, 0, 108, `BEST SCORE  ${scores.best}`, { size: 17, weight: 700, spacing: 2 });
     this.soundButton = new SoundButton(this);
+    this.picker = new SkinPicker(this);
     this.controls = createLabel(this, 0, 0, '', { size: 15, color: COLORS.text, spacing: 0.5 });
     this.controls.setAlign('center').setLineSpacing(6);
-    this.content.add([this.logo, tagline, play, best, this.soundButton, this.controls]);
+    this.content.add([this.logo, tagline, play, best, this.soundButton, this.picker, this.controls]);
   }
 
   protected override layout(): void {
@@ -50,9 +53,11 @@ export class MenuScene extends OverlayScene {
     this.soundButton.setPosition(width / 2 / uiScale - corner, -centreY / uiScale + corner);
     this.controls.setText(
       this.sys.game.device.input.touch
-        ? 'TAP ANYWHERE TO JUMP'
-        : 'JUMP  Space / Up / W      PAUSE  Esc      SOUND  M',
+        ? 'RIGHT SIDE  Jump       LEFT SIDE  Slide'
+        : 'JUMP  Space / Up / W      SLIDE  Down / S      PAUSE  Esc      SOUND  M',
     );
-    this.controls.setY((groundY + Math.min(height - groundY, 200) / 2 - centreY) / uiScale);
+    const floor = Math.min(height - groundY, 200);
+    this.picker.setY((groundY + floor * 0.36 - centreY) / uiScale);
+    this.controls.setY((groundY + floor * 0.8 - centreY) / uiScale);
   }
 }

@@ -23,6 +23,7 @@ export class Effects {
   private readonly ghosts: Phaser.GameObjects.Image[] = [];
   private nextGhost = 0;
   private ghostTimer = 0;
+  private trailColor = 0xffffff;
 
   constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Container) {
     this.motes = scene.add
@@ -71,9 +72,9 @@ export class Effects {
     });
 
     for (let i = 0; i < GHOST_COUNT; i++) {
-      const ghost = scene.add.image(0, 0, TEXTURES.runner, 0);
+      const ghost = scene.add.image(0, 0, '__DEFAULT');
       ghost.setOrigin(RUNNER_ORIGIN.x, RUNNER_ORIGIN.y).setScale(1 / TEXTURE_SCALE).setAlpha(0);
-      this.ghosts.push(ghost.setTint(hex(COLORS.violet)).setBlendMode('ADD'));
+      this.ghosts.push(ghost.setBlendMode('ADD'));
     }
     this.bubble = scene.add.image(0, 0, TEXTURES.bubble).setScale(1 / TEXTURE_SCALE).setVisible(false);
     layer.add([...this.ghosts, this.sparks, this.debris, this.glitter, this.bubble]);
@@ -85,6 +86,10 @@ export class Effects {
       type: 'random',
       source: new Phaser.Geom.Rectangle(0, groundY * 0.3, width * 1.15, groundY * 0.65),
     } as Phaser.Types.GameObjects.Particles.EmitZoneData);
+  }
+
+  setTrailColor(color: number): void {
+    this.trailColor = color;
   }
 
   takeOff(): void {
@@ -119,11 +124,16 @@ export class Effects {
       ghost.alpha = Math.max(0, ghost.alpha - (dt / GHOST_LIFE) * 0.45);
     }
     this.ghostTimer -= dt;
+    if (player.isSliding && this.ghostTimer <= 0) {
+      this.ghostTimer = GHOST_INTERVAL;
+      this.sparks.emitParticleAt(PLAYER.x + 26, -2, 2);
+    }
     if (player.isGrounded || this.ghostTimer > 0) return;
     this.ghostTimer = GHOST_INTERVAL;
     const ghost = this.ghosts[this.nextGhost];
     this.nextGhost = (this.nextGhost + 1) % GHOST_COUNT;
-    ghost.setPosition(player.x, player.y).setFrame(player.frame.name).setAlpha(0.45);
+    ghost.setTexture(player.texture.key, player.frame.name).setTint(this.trailColor);
+    ghost.setPosition(player.x, player.y).setAlpha(0.45);
   }
 
   clear(): void {

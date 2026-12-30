@@ -32,13 +32,16 @@ The app works offline once installed. Run the same command again to update it.
 - **Gold cells** and **near misses** build a chain. Every 8 links raise the multiplier, up to x5; the
   chain breaks if the timer bar runs out.
 - A **shield** absorbs one crash and destroys the obstacle.
+- Hold jump to go higher; tap for a quick hop. Slide under the hanging laser curtains.
+- Cells from every run add up and unlock new **runners**, chosen in the menu.
 - Every 20 seconds the run enters a new **zone** with its own colours.
 
 ## Controls
 
 | Action         | Desktop                       | Touch               |
 | -------------- | ----------------------------- | ------------------- |
-| Jump           | Space, Arrow Up, W or click   | Tap the playfield   |
+| Jump           | Space, Arrow Up, W or click   | Right side          |
+| Slide          | Arrow Down or S               | Left side           |
 | Pause / resume | Escape                        | Pause button        |
 | Start / restart | Space or Enter               | On-screen button    |
 | Sound on / off | M                             | Sound button        |
@@ -52,13 +55,14 @@ src/
   core/        Game state machine, viewport scaling, storage, shared services
   scenes/      Boot, Game (the world) and the Menu / Pause / GameOver overlays
   entities/    Player, Obstacle, Pickup
-  systems/     Input, obstacles, pickups, combo, zones, difficulty, score, audio, music
+  systems/     Input, obstacles, pickups, combo, zones, runner unlocks, difficulty, score, audio, music
   world/       Parallax backdrop, ground, particles
   graphics/    Original artwork, drawn in code at start-up
   ui/          HUD, buttons, text
 ```
 
 - **Tuning:** speeds, jump feel, spacing and scoring are in `src/config/gameConfig.ts`.
+- **New runner:** add a row to `src/config/skins.ts`.
 - **New zone:** add a palette to `src/config/zones.ts`.
 - **New obstacle:** add a row to `src/config/obstacles.ts` and a painter to `src/graphics/obstacleArt.ts`.
 - **Recorded audio:** sounds are synthesised in `src/systems/AudioManager.ts`; replace the body of a

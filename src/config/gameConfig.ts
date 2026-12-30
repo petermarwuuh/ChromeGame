@@ -14,14 +14,24 @@ export const VIEW = {
 export const PLAYER = {
   /** Fixed distance from the left edge, so resizing can never move the player into an obstacle. */
   x: 140,
+  /** Peak of a jump with the button held. */
   jumpHeight: 150,
-  /** Seconds from take-off to landing. */
+  /** Peak of the shortest tap. Must still clear every ground obstacle. */
+  hopHeight: 98,
+  /** Seconds from take-off to landing with the button held. */
   airTime: 0.66,
   /** A jump pressed this long before landing still counts. */
   jumpBuffer: 0.11,
   /** Slightly smaller than the artwork, so near misses feel fair. */
   hitbox: { width: 26, height: 68 },
+  slideHeight: 34,
+  minSlideTime: 0.42,
+  /** Extra gravity when slide is pressed in the air. */
+  dropFactor: 3,
 } as const;
+
+/** Share of a touch screen, from the left, that slides instead of jumping. */
+export const TOUCH_SLIDE_ZONE = 0.4;
 
 export const DIFFICULTY = {
   startSpeed: 380,
@@ -85,4 +95,6 @@ export const RESTART_LOCK_MS = 400;
 export const STORAGE_KEYS = {
   bestScore: 'nexorun.bestScore',
   muted: 'nexorun.muted',
+  totalCells: 'nexorun.totalCells',
+  skin: 'nexorun.skin',
 } as const;

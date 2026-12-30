@@ -61,6 +61,11 @@ export class AudioManager {
     this.tone('sine', 520, 1240, 0.12, 0.12);
   }
 
+  playSlide(): void {
+    this.tone('sawtooth', 420, 110, 0.22, 0.07);
+    this.tone('triangle', 240, 90, 0.2, 0.16);
+  }
+
   /** 0 is calm, 1 is the full arrangement. */
   setMusicIntensity(level: number): void {
     this.music?.setIntensity(level);

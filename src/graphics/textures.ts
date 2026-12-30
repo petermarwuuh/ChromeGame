@@ -3,12 +3,10 @@ import { COLORS } from '../config/theme';
 import { bakeLogo } from './logoArt';
 import { bakeObstacles } from './obstacleArt';
 import { bakePickups } from './pickupArt';
-import { bakeRunner } from './runnerArt';
 import { bake } from './bake';
 import { bakeSkylines } from './skylineArt';
 
 export const TEXTURES = {
-  runner: 'runner',
   logo: 'logo',
   sky: 'sky',
   ring: 'ring',
@@ -22,9 +20,8 @@ export const TEXTURES = {
   shard: 'shard',
 } as const;
 
-/** Creates every texture in the game. All artwork is original and drawn in code. */
+/** Creates every shared texture; runners are drawn by Player when first used. All artwork is original and drawn in code. */
 export function bakeTextures(scene: Phaser.Scene): void {
-  bakeRunner(scene, TEXTURES.runner);
   bakeObstacles(scene);
   bakeLogo(scene, TEXTURES.logo);
   bakeSkylines(scene, TEXTURES.skylineFar, TEXTURES.skylineNear, TEXTURES.skylineLights);

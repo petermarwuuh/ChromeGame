@@ -7,16 +7,16 @@ import {
   RESTART_LOCK_MS,
   SCORE,
 } from '../config/gameConfig';
-import { COLORS } from '../config/theme';
+import { COLORS, hex } from '../config/theme';
 import { GameState } from '../core/gameState';
 import { vibrate } from '../core/haptics';
-import { audio, gameState, scores, viewport } from '../core/services';
+import { audio, gameState, scores, skins, viewport } from '../core/services';
 import type { Obstacle } from '../entities/Obstacle';
 import type { PickupKind } from '../entities/Pickup';
 import { Player } from '../entities/Player';
 import { ComboManager } from '../systems/ComboManager';
 import { DifficultyManager } from '../systems/DifficultyManager';
-import { InputController } from '../systems/InputController';
+import { InputController, type HoldAction } from '../systems/InputController';
 import { ObstacleManager } from '../systems/ObstacleManager';
 import { PickupManager } from '../systems/PickupManager';
 import { ZoneManager } from '../systems/ZoneManager';
@@ -33,6 +33,8 @@ export interface RunSummary {
   readonly cells: number;
   readonly bestChain: number;
   readonly zone: number;
+  /** Name of the runner this run unlocked. */
+  readonly unlocked: string | null;
 }
 
 const OVERLAYS: Partial<Record<GameState, string>> = {
@@ -60,6 +62,7 @@ export class GameScene extends Phaser.Scene {
   private shielded = false;
   private cells = 0;
   private recordAnnounced = false;
+  private hasSlid = false;
   /** Origin sits on the running surface, so children use ground-relative Y. */
   private track!: Phaser.GameObjects.Container;
   /** Speed at which the scenery moves; coasts to a stop after a crash. */
@@ -77,8 +80,12 @@ export class GameScene extends Phaser.Scene {
     this.obstacles = new ObstacleManager(this, this.track, (obstacle, gap) => {
       const { speed, elapsed } = this.difficulty;
       this.pickups.decorate(obstacle, gap, speed, elapsed, this.shielded);
+      if (obstacle.isOverhead && !this.hasSlid) {
+        const how = this.sys.game.device.input.touch ? 'HOLD LEFT SIDE' : 'DOWN KEY';
+        this.hud.announce(`SLIDE: ${how}`, COLORS.magenta);
+      }
     });
-    this.player = new Player(this);
+    this.player = new Player(this, skins.current);
     this.effects = new Effects(this, this.track);
     this.track.add(this.player);
     this.popups = new Popups(this, this.track);
@@ -96,8 +103,11 @@ export class GameScene extends Phaser.Scene {
     });
 
     const input = new InputController(this, {
-      onTap: () => this.jump(),
-      onJumpKey: () => (gameState.is(GameState.Playing) ? this.jump() : this.startOrResume()),
+      onPress: (action, source) => {
+        if (gameState.is(GameState.Playing)) this.press(action);
+        else if (source === 'key' && action === 'jump') this.startOrResume();
+      },
+      onRelease: (action) => (action === 'jump' ? this.player.releaseJump() : this.player.releaseSlide()),
       onConfirm: () => this.startOrResume(),
       onPauseToggle: () => {
         if (!gameState.transition(GameState.Paused) && gameState.is(GameState.Paused)) this.startOrResume();
@@ -105,6 +115,8 @@ export class GameScene extends Phaser.Scene {
       onMuteToggle: () => audio.toggleMuted(),
     });
     const unsubscribe = gameState.onChange((next, previous) => this.handleState(next, previous));
+    const unsubscribeSkin = skins.onChange(() => this.applySkin());
+    this.applySkin();
     const autoPause = (): void => void gameState.transition(GameState.Paused);
     this.game.events.on(Phaser.Core.Events.BLUR, autoPause);
     this.game.events.on(Phaser.Core.Events.HIDDEN, autoPause);
@@ -112,6 +124,7 @@ export class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       input.destroy();
       unsubscribe();
+      unsubscribeSkin();
       this.game.events.off(Phaser.Core.Events.BLUR, autoPause);
       this.game.events.off(Phaser.Core.Events.HIDDEN, autoPause);
     });
@@ -163,6 +176,9 @@ export class GameScene extends Phaser.Scene {
       this.effects.takeOff();
     } else if (event === 'land') {
       this.effects.land();
+    } else if (event === 'slide') {
+      this.hasSlid = true;
+      audio.playSlide();
     }
 
     this.obstacles.step(dt, this.difficulty, viewport.width);
@@ -173,7 +189,7 @@ export class GameScene extends Phaser.Scene {
     if (this.obstacles.checkNearMiss()) this.rewardNearMiss();
     this.checkProgress();
 
-    const hit = this.obstacles.findHit(this.player.y);
+    const hit = this.obstacles.findHit(this.player.y, this.player.bodyHeight);
     if (!hit) return;
     if (this.shielded) this.breakShield(hit);
     else gameState.transition(GameState.GameOver);
@@ -230,8 +246,14 @@ export class GameScene extends Phaser.Scene {
     this.shake(160, 7);
   }
 
-  private jump(): void {
-    if (gameState.is(GameState.Playing)) this.player.requestJump();
+  private press(action: HoldAction): void {
+    if (action === 'jump') this.player.requestJump();
+    else this.player.requestSlide();
+  }
+
+  private applySkin(): void {
+    this.player.setSkin(skins.current);
+    this.effects.setTrailColor(hex(skins.current.colors.far));
   }
 
   private startOrResume(): void {
@@ -241,6 +263,9 @@ export class GameScene extends Phaser.Scene {
 
   private handleState(next: GameState, previous: GameState): void {
     if (previous === GameState.Paused) this.scene.resume();
+    // Cells count towards new runners however the run ends.
+    const runEnded = next === GameState.GameOver || (next === GameState.Menu && previous === GameState.Paused);
+    const unlocked = runEnded ? skins.bank(this.cells) : null;
 
     switch (next) {
       case GameState.Playing:
@@ -248,6 +273,7 @@ export class GameScene extends Phaser.Scene {
         audio.startMusic();
         break;
       case GameState.Paused:
+        this.player.releaseControls(); // Releases are not seen while paused.
         this.scene.pause();
         audio.stopMusic();
         break;
@@ -267,6 +293,7 @@ export class GameScene extends Phaser.Scene {
       cells: this.cells,
       bestChain: this.combo.bestChain,
       zone: this.zones.number,
+      unlocked: unlocked?.name ?? null,
     };
     this.scene.launch(overlay, summary);
   }
@@ -287,6 +314,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private beginRun(): void {
+    skins.endPreview();
     this.resetWorld();
     scores.reset();
     this.hud.setScore(0);

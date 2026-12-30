@@ -56,9 +56,9 @@ export class ObstacleManager {
     for (const obstacle of this.active) obstacle.animate(seconds);
   }
 
-  findHit(playerY: number): Obstacle | null {
+  findHit(playerY: number, bodyHeight: number): Obstacle | null {
     for (const obstacle of this.active) {
-      if (obstacle.hits(playerY)) return obstacle;
+      if (obstacle.hits(playerY, bodyHeight)) return obstacle;
     }
     return null;
   }

@@ -42,8 +42,12 @@ export class Obstacle extends Phaser.GameObjects.Image {
   /** Cosmetic only: hover and flicker never change the hitbox. */
   animate(seconds: number): void {
     const { elevation } = this.definition;
-    if (elevation > 0) this.y = -elevation + Math.sin(seconds * 5) * 2.5;
+    if (elevation > 0 && !this.isOverhead) this.y = -elevation + Math.sin(seconds * 5) * 2.5;
     this.alpha = 0.92 + Math.sin(seconds * 17 + this.definition.width) * 0.08;
+  }
+
+  get isOverhead(): boolean {
+    return this.definition.overhead === true;
   }
 
   /** Smallest gap left above the obstacle while the runner was over it. */
@@ -51,14 +55,14 @@ export class Obstacle extends Phaser.GameObjects.Image {
     return this.closest;
   }
 
-  hits(playerY: number): boolean {
+  hits(playerY: number, bodyHeight: number): boolean {
     const { width, height, elevation, inset } = this.definition;
     const halfReach = width / 2 - inset + PLAYER.hitbox.width / 2;
     if (Math.abs(this.x - PLAYER.x) >= halfReach) return false;
 
     const top = -(elevation + height - inset);
     const bottom = -elevation;
-    this.closest = Math.min(this.closest, top - playerY);
-    return playerY > top && playerY - PLAYER.hitbox.height < bottom;
+    if (!this.isOverhead) this.closest = Math.min(this.closest, top - playerY);
+    return playerY > top && playerY - bodyHeight < bottom;
   }
 }

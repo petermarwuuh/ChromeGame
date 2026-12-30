@@ -4,6 +4,7 @@ import type { Obstacle } from '../entities/Obstacle';
 import { Pickup, type PickupKind } from '../entities/Pickup';
 
 const DESPAWN_X = -60;
+const SLIDE_Y = -PLAYER.slideHeight / 2;
 const BODY_Y = -PLAYER.hitbox.height / 2;
 
 /** Lays out cells and shields around obstacles, then moves and recycles them. */
@@ -25,11 +26,12 @@ export class PickupManager {
 
   /** Decorates a new obstacle and the free stretch of `gap` pixels behind it. */
   decorate(obstacle: Obstacle, gap: number, speed: number, elapsed: number, shieldHeld: boolean): void {
-    const shieldDue = elapsed >= this.nextShieldAt && !shieldHeld;
+    const shieldDue = elapsed >= this.nextShieldAt && !shieldHeld && !obstacle.isOverhead;
     if (shieldDue) this.nextShieldAt = elapsed + PICKUPS.shieldInterval;
 
-    if (shieldDue || Math.random() < PICKUPS.arcChance) this.placeArc(obstacle.x, speed, shieldDue);
-    if (Math.random() < PICKUPS.lineChance) this.placeLine(obstacle.right + gap / 2);
+    if (obstacle.isOverhead) this.placeLine(obstacle.x, SLIDE_Y);
+    else if (shieldDue || Math.random() < PICKUPS.arcChance) this.placeArc(obstacle.x, speed, shieldDue);
+    if (Math.random() < PICKUPS.lineChance) this.placeLine(obstacle.right + gap / 2, BODY_Y);
   }
 
   step(distance: number): void {
@@ -62,8 +64,8 @@ export class PickupManager {
     }
   }
 
-  private placeLine(centre: number): void {
-    for (let i = -1; i <= 1; i++) this.place('cell', centre + i * PICKUPS.lineSpacing, BODY_Y);
+  private placeLine(centre: number, y: number): void {
+    for (let i = -1; i <= 1; i++) this.place('cell', centre + i * PICKUPS.lineSpacing, y);
   }
 
   private place(kind: PickupKind, x: number, y: number): void {
