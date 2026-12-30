@@ -1,0 +1,62 @@
+/**
+ * All gameplay tuning lives here.
+ * Units: logical pixels, seconds, and logical pixels per second.
+ */
+
+export const VIEW = {
+  /** The logical area that is always visible. Extra screen space extends it. */
+  minWidth: 720,
+  minHeight: 540,
+  /** Upper bound for canvas pixels per logical pixel (sharpness vs. fill rate). */
+  maxRenderScale: 2,
+} as const;
+
+export const PLAYER = {
+  /** Fixed distance from the left edge, so resizing can never move the player into an obstacle. */
+  x: 140,
+  jumpHeight: 150,
+  /** Seconds from take-off to landing. */
+  airTime: 0.66,
+  /** A jump pressed this long before landing still counts. */
+  jumpBuffer: 0.11,
+  /** Slightly smaller than the artwork, so near misses feel fair. */
+  hitbox: { width: 26, height: 68 },
+} as const;
+
+export const DIFFICULTY = {
+  startSpeed: 380,
+  maxSpeed: 800,
+  /** Seconds to close ~63% of the gap between start and max speed. */
+  rampTime: 55,
+  /** Ground time guaranteed between two jumps, from the easiest to the hardest moment. */
+  reactionTime: { easy: 0.62, hard: 0.32 },
+  /** Random extra time added on top of the guaranteed minimum. */
+  extraGapTime: { easy: 0.9, hard: 0.6 },
+  /** Breathing room before the first obstacle enters the screen. */
+  firstObstacleDelay: 0.7,
+} as const;
+
+export const SCORE = {
+  /** Points per second at the starting speed; scales with speed. */
+  pointsPerSecond: 12,
+  milestone: 250,
+} as const;
+
+/** Scenery drawn past every screen edge, so camera shake never exposes a gap. */
+export const OVERSCAN = 24;
+
+/** World speed while the menu is showing. */
+export const CRUISE_SPEED = 170;
+
+/** Longest frame that is simulated; anything longer (tab switch, stall) is dropped. */
+export const MAX_FRAME_SECONDS = 0.1;
+/** Frames are simulated in slices no longer than this, so fast obstacles cannot tunnel. */
+export const MAX_STEP_SECONDS = 1 / 60;
+
+/** Ignore "restart" keys this long after a crash, so a late jump press does not skip the results. */
+export const RESTART_LOCK_MS = 400;
+
+export const STORAGE_KEYS = {
+  bestScore: 'nexorun.bestScore',
+  muted: 'nexorun.muted',
+} as const;
