@@ -19,6 +19,7 @@ export class Effects {
   private readonly sparks: Emitter;
   private readonly debris: Emitter;
   private readonly glitter: Emitter;
+  private readonly streaks: Emitter;
   private readonly bubble: Phaser.GameObjects.Image;
   private readonly ghosts: Phaser.GameObjects.Image[] = [];
   private nextGhost = 0;
@@ -71,6 +72,19 @@ export class Effects {
       blendMode: 'ADD',
     });
 
+    this.streaks = scene.add
+      .particles(0, 0, TEXTURES.spark, {
+        emitting: false,
+        frequency: 22,
+        lifespan: 900,
+        speedX: { min: -2200, max: -1400 },
+        scaleX: { min: 4, max: 9 },
+        scaleY: 0.12,
+        alpha: { min: 0.25, max: 0.6 },
+        blendMode: 'ADD',
+      })
+      .setDepth(-5);
+
     for (let i = 0; i < GHOST_COUNT; i++) {
       const ghost = scene.add.image(0, 0, '__DEFAULT');
       ghost.setOrigin(RUNNER_ORIGIN.x, RUNNER_ORIGIN.y).setScale(1 / TEXTURE_SCALE).setAlpha(0);
@@ -81,6 +95,11 @@ export class Effects {
   }
 
   layout({ width, groundY }: Viewport): void {
+    this.streaks.clearEmitZones();
+    this.streaks.addEmitZone({
+      type: 'random',
+      source: new Phaser.Geom.Rectangle(width + 80, groundY * 0.25, 1, groundY * 0.7),
+    } as Phaser.Types.GameObjects.Particles.EmitZoneData);
     this.motes.clearEmitZones();
     this.motes.addEmitZone({
       type: 'random',
@@ -112,7 +131,12 @@ export class Effects {
     this.debris.emitParticleAt(x, y, 26);
   }
 
-  /** Afterimages behind a jump, and the shield bubble around the runner. */
+  /** Lines of rushing air during a dash. */
+  setRushing(rushing: boolean): void {
+    if (this.streaks.emitting !== rushing) this.streaks.emitting = rushing;
+  }
+
+  /** Afterimages behind a jump or dash, and the shield bubble around the runner. */
   follow(player: Player, shielded: boolean, speed: number, dt: number, seconds: number): void {
     this.bubble.setVisible(shielded);
     if (shielded) {
@@ -128,7 +152,7 @@ export class Effects {
       this.ghostTimer = GHOST_INTERVAL;
       this.sparks.emitParticleAt(PLAYER.x + 26, -2, 2);
     }
-    if (player.isGrounded || this.ghostTimer > 0) return;
+    if ((player.isGrounded && !this.streaks.emitting) || this.ghostTimer > 0) return;
     this.ghostTimer = GHOST_INTERVAL;
     const ghost = this.ghosts[this.nextGhost];
     this.nextGhost = (this.nextGhost + 1) % GHOST_COUNT;
@@ -138,6 +162,7 @@ export class Effects {
 
   clear(): void {
     this.bubble.setVisible(false);
+    this.setRushing(false);
     for (const ghost of this.ghosts) ghost.setAlpha(0);
   }
 }

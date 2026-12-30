@@ -42,6 +42,10 @@ export interface DifficultyProfile {
   readonly firstObstacleDelay: number;
   readonly unlockScale: number;
   readonly startsShielded: boolean;
+  /** Fills the gaps between obstacles with cells to jump for. */
+  readonly richGaps: boolean;
+  /** Collecting this many cells earns a shield; 0 turns it off. */
+  readonly cellsPerShield: number;
 }
 
 export const DIFFICULTY: DifficultyProfile = {
@@ -58,29 +62,64 @@ export const DIFFICULTY: DifficultyProfile = {
   /** Stretches the times at which new obstacles unlock; 2 makes them appear twice as late. */
   unlockScale: 1,
   startsShielded: false,
+  richGaps: false,
+  cellsPerShield: 0,
 };
 
-/** Study mode: gentle enough that someone new to games still reaches several questions. */
+/**
+ * Study mode: as fast as the arcade at first, but with few obstacles and many
+ * cells, so that someone new to games still reaches several questions.
+ */
 export const STUDY_DIFFICULTY: DifficultyProfile = {
-  startSpeed: 320,
-  maxSpeed: 500,
-  rampTime: 120,
-  reactionTime: { easy: 3.2, hard: 1.4 },
-  extraGapTime: { easy: 1, hard: 0.8 },
-  firstObstacleDelay: 1.5,
-  unlockScale: 3,
+  startSpeed: 400,
+  maxSpeed: 620,
+  rampTime: 90,
+  reactionTime: { easy: 2.8, hard: 1.4 },
+  extraGapTime: { easy: 0.9, hard: 0.7 },
+  firstObstacleDelay: 1,
+  unlockScale: 2,
   /** The first mistake is free. */
   startsShielded: true,
+  richGaps: true,
+  cellsPerShield: 20,
 };
 
 export const STUDY = {
+  /**
+   * Running time wanted between questions. They come at the start of a zone, so a little under
+   * two zones means every second one, and a zone soon after a revive question is left alone.
+   */
+  secondsBetween: 35,
   /** An obstacle closer than this many seconds delays a zone question. */
   safeSeconds: 0.4,
   /** Pause between a crash and its revive question, so the crash can be seen. */
   fallSeconds: 0.6,
-  countdownSeconds: 3,
+  /** The restart counts down from this number, one beat for each. */
+  countdownBeats: 3,
+  beatSeconds: 0.7,
   /** After this long without a reply the player may continue alone. */
   replyTimeoutMs: 90_000,
+} as const;
+
+/** The dash on an empty track that rewards a correct answer in study mode. */
+export const BOOST = {
+  seconds: 2.4,
+  speedFactor: 1.75,
+  /** Seconds over which it fades back to normal speed. */
+  easeOut: 0.6,
+  cells: 12,
+  /** Seconds of clear track after it, at normal speed. */
+  clearAfter: 1.4,
+} as const;
+
+/** Help for the first hanging curtains of a session. */
+export const SLIDE_GUIDE = {
+  /** Seconds before the curtain arrives that the help appears. */
+  leadTime: 1.3,
+  /** Curtains to pass before the help stops. */
+  lessons: 2,
+  /** Study mode slows down by this much until the player slides. */
+  slowdown: 0.5,
 } as const;
 
 export const SCORE = {
@@ -111,6 +150,9 @@ export const PICKUPS = {
   arcStep: 0.095,
   lineSpacing: 42,
   reach: { x: 32, y: 50 },
+  /** Cells of a removed obstacle fly to the runner one after another. */
+  flightTime: 0.35,
+  flightDelay: 0.05,
   firstShieldAt: 16,
   shieldInterval: 28,
 } as const;

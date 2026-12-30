@@ -46,6 +46,17 @@ export class ObstacleManager {
     this.active.length = 0;
   }
 
+  /** Keeps the track free for at least `distance` pixels in front of the runner. */
+  holdBack(distance: number): void {
+    this.nextLeft = Math.max(this.nextLeft, PLAYER.x + distance);
+  }
+
+  /** True when the next obstacle must be slid under and is closer than `distance` pixels. */
+  isOverheadWithin(distance: number): boolean {
+    const next = this.active.find((obstacle) => !obstacle.passed);
+    return next !== undefined && next.isOverhead && next.left - PLAYER.x < distance;
+  }
+
   /** True when nothing overlaps the runner or will reach them within `distance` pixels. */
   isClearFor(distance: number): boolean {
     const reach = PLAYER.x + PLAYER.hitbox.width / 2 + distance;

@@ -56,9 +56,13 @@ const PAINTERS: Record<ObstacleKind, Painter> = {
 
   // A hovering emitter whose beams hang down to just above a sliding runner.
   curtain(ctx, w, h) {
-    for (const x of [13, w / 2, w - 13]) {
+    for (const x of [8, w - 8]) {
       neonLine(ctx, [[x, 26], [x, h - 5]], COLORS.magenta, 4.5, 8);
       neonLine(ctx, [[x, 26], [x, h - 5]], HOT, 1.8, 0);
+    }
+    // Arrows pointing at the way out, underneath.
+    for (let y = 44; y < h - 30; y += 27) {
+      neonLine(ctx, [[w / 2 - 10, y], [w / 2, y + 11], [w / 2 + 10, y]], HOT, 4, 8);
     }
     neonLine(ctx, [[7, h - 2], [w - 7, h - 2]], HOT, 3, 9);
     neonShape(ctx, [[0, 8], [9, 0], [w - 9, 0], [w, 8], [w - 6, 26], [6, 26]], COLORS.violet, '#1c1040');

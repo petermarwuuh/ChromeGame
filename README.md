@@ -32,7 +32,8 @@ The app works offline once installed. Run the same command again to update it.
 - **Gold cells** and **near misses** build a chain. Every 8 links raise the multiplier, up to x5; the
   chain breaks if the timer bar runs out.
 - A **shield** absorbs one crash and destroys the obstacle.
-- Hold jump to go higher; tap for a quick hop. Slide under the hanging laser curtains.
+- Hold jump to go higher; tap for a quick hop. Slide under the hanging laser curtains: hold, do not tap.
+- Cells around an obstacle fly to you when a shield destroys it.
 - Cells from every run add up and unlock new **runners**, chosen in the menu.
 - Every 20 seconds the run enters a new **zone** with its own colours.
 
@@ -48,10 +49,10 @@ The app works offline once installed. Run the same command again to update it.
 
 ## Study mode
 
-Another page of the same site can host the game in an iframe with `?mode=study`. The game then stops at each
-new zone, and once after a crash, and asks that page for a question. The page draws the question and sends back
-the result. All messages are listed in `src/core/studyBridge.ts`; the pace is `STUDY_DIFFICULTY` in
-`src/config/gameConfig.ts`. Opened without an iframe, `?mode=study` is the normal game.
+Another page of the same site can host the game in an iframe with `?mode=study`. The game then stops at every
+second zone, and once after a crash, and asks that page for a question. The page draws the question and sends back
+the result. All messages are listed in `src/core/studyBridge.ts`; the pace is `STUDY_DIFFICULTY` and `STUDY` in
+`src/config/gameConfig.ts`. A correct answer earns a dash, and every 20 cells earn a shield. Opened without an iframe, `?mode=study` is the normal game.
 
 To try it, run `npm run dev` and open `/dev/study.html`.
 

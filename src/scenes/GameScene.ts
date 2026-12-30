@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import {
+  BOOST,
   CRUISE_SPEED,
   DIFFICULTY,
   MAX_FRAME_SECONDS,
@@ -7,6 +8,7 @@ import {
   PLAYER,
   RESTART_LOCK_MS,
   SCORE,
+  SLIDE_GUIDE,
   STUDY,
   STUDY_DIFFICULTY,
 } from '../config/gameConfig';
@@ -27,6 +29,7 @@ import type { QuestionResult } from '../systems/StudySession';
 import { ZoneManager } from '../systems/ZoneManager';
 import { Hud } from '../ui/Hud';
 import { Popups } from '../ui/Popups';
+import { SlideGuide } from '../ui/SlideGuide';
 import { Backdrop } from '../world/Backdrop';
 import { Effects } from '../world/Effects';
 import { Ground } from '../world/Ground';
@@ -69,7 +72,10 @@ export class GameScene extends Phaser.Scene {
   private shielded = false;
   private cells = 0;
   private recordAnnounced = false;
-  private hasSlid = false;
+  private slideGuide!: SlideGuide;
+  /** The guide is up for the curtain ahead. */
+  private guiding = false;
+  private curtainsPassed = 0;
   /** Study mode: seconds since a crash that is still waiting for its revive question. */
   private fallTime: number | null = null;
   /** Origin sits on the running surface, so children use ground-relative Y. */
@@ -87,12 +93,8 @@ export class GameScene extends Phaser.Scene {
     this.track = this.add.container(0, 0);
     this.pickups = new PickupManager(this, this.track);
     this.obstacles = new ObstacleManager(this, this.track, (obstacle, gap) => {
-      const { speed, elapsed } = this.difficulty;
-      this.pickups.decorate(obstacle, gap, speed, elapsed, this.shielded);
-      if (obstacle.isOverhead && !this.hasSlid) {
-        const how = this.sys.game.device.input.touch ? 'HOLD LEFT SIDE' : 'DOWN KEY';
-        this.hud.announce(`SLIDE: ${how}`, COLORS.magenta);
-      }
+      const { speed, elapsed, profile } = this.difficulty;
+      this.pickups.decorate(obstacle, gap, speed, elapsed, this.shielded, profile.richGaps);
     });
     this.player = new Player(this, skins.current);
     this.effects = new Effects(this, this.track);
@@ -101,6 +103,7 @@ export class GameScene extends Phaser.Scene {
     this.backdrop.recolor(this.zones.palette);
     this.ground.usePalette(this.zones.palette);
     this.hud = new Hud(this);
+    this.slideGuide = new SlideGuide(this);
 
     bindLayout(this, () => {
       this.track.setY(viewport.groundY);
@@ -109,6 +112,7 @@ export class GameScene extends Phaser.Scene {
       this.ground.layout(viewport);
       this.effects.layout(viewport);
       this.hud.layout(viewport);
+      this.slideGuide.layout(viewport);
     });
 
     const input = new InputController(this, {
@@ -173,14 +177,42 @@ export class GameScene extends Phaser.Scene {
     this.ground.scroll(this.scrollSpeed * frame);
   }
 
-  private updateRun(frame: number): void {
+  private updateRun(realFrame: number): void {
+    this.updateGuide();
+    const slow = this.guiding && STUDY_MODE && !this.player.isSliding;
+    const timeScale = slow ? SLIDE_GUIDE.slowdown : 1;
+    const frame = realFrame * timeScale;
     const steps = Math.ceil(frame / MAX_STEP_SECONDS);
     const dt = frame / steps;
     for (let i = 0; i < steps && gameState.is(GameState.Playing); i++) this.stepRun(dt);
 
+    this.pickups.fly(frame, this.player.y, this.handlePickup);
+    this.updateHud();
+    this.effects.setRushing(this.difficulty.boosting);
+    this.scrollSpeed = this.difficulty.speed * timeScale;
+  }
+
+  private updateHud(): void {
     this.hud.setScore(scores.current);
     this.hud.setCombo(this.combo);
-    this.scrollSpeed = this.difficulty.speed;
+    const { cellsPerShield } = this.difficulty.profile;
+    if (cellsPerShield > 0) this.hud.setShieldCharge((this.cells % cellsPerShield) / cellsPerShield);
+  }
+
+  /** Explains the first curtains until the player has got past some of them. */
+  private updateGuide(): void {
+    if (this.curtainsPassed >= SLIDE_GUIDE.lessons) return;
+    const near = this.obstacles.isOverheadWithin(this.difficulty.speed * SLIDE_GUIDE.leadTime);
+    if (near === this.guiding) return;
+    if (!near) this.curtainsPassed++;
+    this.guiding = near;
+    this.slideGuide.setShown(near);
+  }
+
+  /** Takes the guide away without counting its curtain as passed. */
+  private cancelGuide(): void {
+    this.guiding = false;
+    this.slideGuide.setShown(false);
   }
 
   private stepRun(dt: number): void {
@@ -194,7 +226,6 @@ export class GameScene extends Phaser.Scene {
     } else if (event === 'land') {
       this.effects.land();
     } else if (event === 'slide') {
-      this.hasSlid = true;
       audio.playSlide();
     }
 
@@ -219,6 +250,8 @@ export class GameScene extends Phaser.Scene {
   /** Crashes, but keeps the run open until the revive question is answered. */
   private fall(): void {
     this.fallTime = 0;
+    this.cancelGuide();
+    this.effects.setRushing(false);
     audio.stopMusic();
     this.showCrash();
   }
@@ -232,17 +265,25 @@ export class GameScene extends Phaser.Scene {
   }
 
   private ask(reason: QuestionReason): void {
-    study?.ask(reason);
+    study?.ask(reason, this.difficulty.elapsed);
     gameState.transition(GameState.Question);
   }
 
-  /** The world stands still; only the colour fade, shield bubble and countdown move. */
+  /** The world stands still until the answer, then rolls again on an empty track during the countdown. */
   private updateQuestion(frame: number, seconds: number): void {
-    this.effects.follow(this.player, this.shielded, 0, frame, seconds);
-    if (this.zones.update(frame)) {
-      this.backdrop.recolor(this.zones.palette);
-      this.ground.scroll(0);
+    if (study?.lastResult) {
+      this.player.step(frame, this.difficulty.speed);
+      this.scrollSpeed = this.difficulty.speed;
+      this.pickups.animate(seconds);
+      this.pickups.fly(frame, this.player.y, this.handlePickup);
+      this.updateHud();
+    } else {
+      this.scrollSpeed = 0;
     }
+    this.effects.follow(this.player, this.shielded, this.scrollSpeed, frame, seconds);
+    if (this.zones.update(frame)) this.backdrop.recolor(this.zones.palette);
+    this.backdrop.scroll(this.scrollSpeed * frame);
+    this.ground.scroll(this.scrollSpeed * frame);
     if (study?.tick(frame)) gameState.transition(GameState.Playing);
   }
 
@@ -274,8 +315,10 @@ export class GameScene extends Phaser.Scene {
 
     this.fallTime = null;
     this.obstacles.clear();
+    // Cells must not hang over obstacles that are gone: a correct answer wins them all.
+    if (outcome === 'correct') this.pickups.gather();
+    else this.pickups.clear();
     this.player.reset();
-    this.player.freeze();
     study.startCountdown();
     window.focus(); // The answer was given on the host page, which now has the keyboard.
   }
@@ -287,6 +330,8 @@ export class GameScene extends Phaser.Scene {
       this.combo.add();
       scores.addBonus(SCORE.cell * this.combo.multiplier);
       audio.playCell(this.combo.chain);
+      const { cellsPerShield } = this.difficulty.profile;
+      if (cellsPerShield > 0 && this.cells % cellsPerShield === 0) this.grantShield(x, y);
       return;
     }
     this.grantShield(x, y);
@@ -303,6 +348,16 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** The reward for a correct answer: a safe dash along a trail of cells. */
+  private boost(): void {
+    const normalSpeed = this.difficulty.speed;
+    const distance = this.difficulty.startBoost();
+    this.obstacles.holdBack(distance + normalSpeed * BOOST.clearAfter);
+    this.pickups.placeTrail(distance);
+    audio.playBoost();
+    this.hud.announce('BOOST!', COLORS.cyan);
+  }
+
   private rewardNearMiss(): void {
     this.combo.add();
     const points = SCORE.nearMiss * this.combo.multiplier;
@@ -316,7 +371,7 @@ export class GameScene extends Phaser.Scene {
     if (this.zones.reach(this.difficulty.elapsed)) {
       audio.playFanfare();
       this.hud.announce(this.zones.name, COLORS.text);
-      study?.enterZone();
+      study?.enterZone(this.difficulty.elapsed);
     }
     if (!this.recordAnnounced && scores.best > 0 && scores.current > scores.best) {
       this.recordAnnounced = true;
@@ -330,7 +385,9 @@ export class GameScene extends Phaser.Scene {
   private breakShield(obstacle: Obstacle): void {
     this.shielded = false;
     this.effects.smash(obstacle.x, -40);
+    this.pickups.gather(obstacle);
     this.obstacles.remove(obstacle);
+    this.cancelGuide();
     audio.playShieldBreak();
     vibrate(50);
     this.shake(160, 7);
@@ -347,6 +404,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private isSafeToAsk(speed: number): boolean {
+    if (this.difficulty.boosting) return false;
     return this.player.isGrounded && !this.player.isSliding && this.obstacles.isClearFor(speed * STUDY.safeSeconds);
   }
 
@@ -366,8 +424,8 @@ export class GameScene extends Phaser.Scene {
     switch (next) {
       case GameState.Playing:
         if (previous === GameState.Question) {
-          this.player.reset();
           window.focus();
+          if (study?.lastResult?.outcome === 'correct') this.boost();
         } else if (previous !== GameState.Paused) {
           this.beginRun();
         }
@@ -380,6 +438,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case GameState.Question:
         this.player.freeze();
+        this.cancelGuide();
         audio.stopMusic();
         break;
       case GameState.GameOver:
@@ -415,6 +474,7 @@ export class GameScene extends Phaser.Scene {
     this.difficulty.reset();
     this.obstacles.reset(viewport.width, this.difficulty);
     this.pickups.reset();
+    this.cancelGuide();
     this.combo.reset();
     this.zones.reset();
     this.popups.clear();
@@ -438,6 +498,9 @@ export class GameScene extends Phaser.Scene {
 
   private endRun(): void {
     scores.commit();
+    this.pickups.stopFlights();
+    this.cancelGuide();
+    this.effects.setRushing(false);
     audio.stopMusic();
     this.hud.hide();
   }

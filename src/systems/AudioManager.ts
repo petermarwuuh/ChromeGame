@@ -107,6 +107,11 @@ export class AudioManager {
     });
   }
 
+  playBoost(): void {
+    this.tone('sawtooth', 180, 980, 0.5, 0.1);
+    this.tone('triangle', 360, 1500, 0.45, 0.12);
+  }
+
   playClick(): void {
     this.tone('triangle', 660, 990, 0.07, 0.18);
   }

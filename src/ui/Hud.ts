@@ -8,6 +8,7 @@ import { ICON_BUTTON_SIZE, PauseButton } from './IconButtons';
 import { createLabel } from './text';
 
 const COMBO_BAR = { y: 116, width: 74, height: 4 } as const;
+const CHARGE_BAR = { y: 130, width: 96, height: 6 } as const;
 
 /** Score, best score, combo, announcements and the pause button shown during a run. */
 export class Hud {
@@ -18,6 +19,8 @@ export class Hud {
   private readonly comboBar: Phaser.GameObjects.Rectangle;
   private readonly banner: Phaser.GameObjects.Text;
   private readonly pause: PauseButton;
+  private readonly charge: Phaser.GameObjects.Container;
+  private readonly chargeBar: Phaser.GameObjects.Rectangle;
   private shownScore = -1;
   private shownMultiplier = 1;
 
@@ -28,10 +31,15 @@ export class Hud {
     this.combo = createLabel(scene, 0, 82, '', { size: 26, weight: 700, color: COLORS.gold });
     this.comboBar = scene.add.rectangle(0, COMBO_BAR.y, COMBO_BAR.width, COMBO_BAR.height, hex(COLORS.gold));
     for (const item of [caption, this.score, this.best, this.combo, this.comboBar]) item.setOrigin(0, 0);
+    const track = scene.add.rectangle(0, 20, CHARGE_BAR.width, CHARGE_BAR.height, hex(COLORS.cyan), 0.25).setOrigin(0);
+    this.chargeBar = scene.add.rectangle(0, 20, CHARGE_BAR.width, CHARGE_BAR.height, hex(COLORS.cyan)).setOrigin(0);
+    const chargeCaption = createLabel(scene, 0, 0, 'NEXT SHIELD', { size: 13, color: COLORS.cyan, spacing: 1 });
+    this.charge = scene.add.container(0, CHARGE_BAR.y, [chargeCaption.setOrigin(0), track, this.chargeBar]);
+    this.charge.setVisible(false);
     this.banner = createLabel(scene, 0, 0, '', { size: 30, weight: 700, spacing: 5 }).setAlpha(0);
     this.pause = new PauseButton(scene, () => gameState.transition(GameState.Paused));
     this.root = scene.add.container(0, 0, [
-      caption, this.score, this.best, this.combo, this.comboBar, this.banner, this.pause,
+      caption, this.score, this.best, this.combo, this.comboBar, this.charge, this.banner, this.pause,
     ]);
     this.root.setDepth(100).setVisible(false);
   }
@@ -76,6 +84,12 @@ export class Hud {
     this.scene.tweens.killTweensOf(this.combo);
     this.combo.setScale(1.6);
     this.scene.tweens.add({ targets: this.combo, scale: 1, duration: 300, ease: 'Back.easeOut' });
+  }
+
+  /** How far the collected cells are towards the next shield, from 0 to 1. */
+  setShieldCharge(charge: number): void {
+    this.charge.setVisible(true);
+    this.chargeBar.setScale(charge, 1);
   }
 
   /** Large message above the track; a newer one replaces it. */

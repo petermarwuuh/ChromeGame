@@ -20,12 +20,14 @@ export class StudySession {
   private runId = '';
   private counter = 0;
   private zoneDue = false;
+  /** Running time at the last question. */
+  private lastAskedAt = 0;
   private reviveUsed = false;
   private pending: PendingQuestion | null = null;
   private result: QuestionResult | null = null;
   private countdown = 0;
 
-  /** True from entering a zone until its question is asked. */
+  /** True from entering a zone that brings a question until it is asked. */
   get owesZoneQuestion(): boolean {
     return this.zoneDue;
   }
@@ -39,9 +41,9 @@ export class StudySession {
     return this.result;
   }
 
-  /** Whole seconds left before play resumes; 0 while waiting for an answer. */
-  get secondsLeft(): number {
-    return Math.ceil(this.countdown);
+  /** The countdown number to show; 0 while waiting for an answer. */
+  get beatsLeft(): number {
+    return Math.ceil(this.countdown / STUDY.beatSeconds);
   }
 
   /** True when the host has been silent for so long that the player needs a way out. */
@@ -51,6 +53,7 @@ export class StudySession {
 
   beginRun(): void {
     this.zoneDue = false;
+    this.lastAskedAt = 0;
     this.reviveUsed = false;
     this.pending = null;
     this.result = null;
@@ -64,11 +67,13 @@ export class StudySession {
     sendToParent({ type: 'runEnded', runId: this.runId, score, zone, cells, bestChain });
   }
 
-  enterZone(): void {
-    this.zoneDue = true;
+  /** A new zone brings a question, unless the last one was only a short run ago. */
+  enterZone(elapsed: number): void {
+    if (elapsed - this.lastAskedAt >= STUDY.secondsBetween) this.zoneDue = true;
   }
 
-  ask(reason: QuestionReason): void {
+  ask(reason: QuestionReason, elapsed: number): void {
+    this.lastAskedAt = elapsed;
     // A revive also settles a zone question that was waiting, so two never come back to back.
     this.zoneDue = false;
     if (reason === 'revive') this.reviveUsed = true;
@@ -89,7 +94,7 @@ export class StudySession {
   }
 
   startCountdown(): void {
-    this.countdown = STUDY.countdownSeconds;
+    this.countdown = STUDY.countdownBeats * STUDY.beatSeconds;
   }
 
   /** Returns true on the frame the countdown finishes. */
