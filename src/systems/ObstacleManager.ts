@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { DIFFICULTY, NEAR_MISS_CLEARANCE, PLAYER } from '../config/gameConfig';
+import { NEAR_MISS_CLEARANCE, PLAYER } from '../config/gameConfig';
 import { OBSTACLES, type ObstacleDefinition } from '../config/obstacles';
 import { Obstacle } from '../entities/Obstacle';
 import type { DifficultyManager } from './DifficultyManager';
@@ -34,11 +34,23 @@ export class ObstacleManager {
   }
 
   /** Clears the track and prepares the first spawn just outside the view. */
-  reset(viewWidth: number): void {
+  reset(viewWidth: number, { profile }: DifficultyManager): void {
+    this.clear();
+    this.previous = null;
+    this.nextLeft = viewWidth + SPAWN_MARGIN + profile.startSpeed * profile.firstObstacleDelay;
+  }
+
+  /** Empties the track. The next obstacle still arrives from beyond the right edge. */
+  clear(): void {
     for (const obstacle of this.active) this.recycle(obstacle);
     this.active.length = 0;
-    this.previous = null;
-    this.nextLeft = viewWidth + SPAWN_MARGIN + DIFFICULTY.startSpeed * DIFFICULTY.firstObstacleDelay;
+  }
+
+  /** True when nothing overlaps the runner or will reach them within `distance` pixels. */
+  isClearFor(distance: number): boolean {
+    const reach = PLAYER.x + PLAYER.hitbox.width / 2 + distance;
+    const tail = PLAYER.x - PLAYER.hitbox.width / 2;
+    return this.active.every((obstacle) => obstacle.right < tail || obstacle.left > reach);
   }
 
   step(dt: number, difficulty: DifficultyManager, viewWidth: number): void {
@@ -82,7 +94,7 @@ export class ObstacleManager {
   }
 
   private spawn(difficulty: DifficultyManager): void {
-    const definition = this.pick(difficulty.elapsed);
+    const definition = this.pick(difficulty.elapsed / difficulty.profile.unlockScale);
     const obstacle = this.pool.pop() ?? this.create();
     obstacle.activate(definition, this.nextLeft);
     this.active.push(obstacle);
@@ -92,8 +104,8 @@ export class ObstacleManager {
     this.onSpawn(obstacle, gap);
   }
 
-  private gap({ level, speed }: DifficultyManager): number {
-    const { reactionTime, extraGapTime } = DIFFICULTY;
+  private gap({ level, speed, profile }: DifficultyManager): number {
+    const { reactionTime, extraGapTime } = profile;
     const guaranteed = PLAYER.airTime + Phaser.Math.Linear(reactionTime.easy, reactionTime.hard, level);
     const extra = Math.random() * Phaser.Math.Linear(extraGapTime.easy, extraGapTime.hard, level);
     return speed * (guaranteed + extra);

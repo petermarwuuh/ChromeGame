@@ -31,8 +31,14 @@ export class AudioManager {
   }
 
   toggleMuted(): void {
-    this.isMuted = !this.isMuted;
+    this.setMuted(!this.isMuted);
     writeStored(STORAGE_KEYS.muted, this.isMuted ? '1' : '0');
+  }
+
+  /** Changes the sound without saving it as the player's own choice. */
+  setMuted(muted: boolean): void {
+    if (muted === this.isMuted) return;
+    this.isMuted = muted;
     if (this.context && this.master) {
       this.master.gain.setTargetAtTime(this.isMuted ? 0 : MASTER_VOLUME, this.context.currentTime, 0.02);
     }

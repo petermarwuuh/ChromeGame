@@ -4,6 +4,8 @@ export const GameState = {
   Menu: 'MENU',
   Playing: 'PLAYING',
   Paused: 'PAUSED',
+  /** Study mode only: the host page is asking a question. */
+  Question: 'QUESTION',
   GameOver: 'GAME_OVER',
 } as const;
 
@@ -13,8 +15,9 @@ type ChangeListener = (next: GameState, previous: GameState) => void;
 
 const ALLOWED: Record<GameState, readonly GameState[]> = {
   MENU: ['PLAYING'],
-  PLAYING: ['PAUSED', 'GAME_OVER'],
+  PLAYING: ['PAUSED', 'QUESTION', 'GAME_OVER'],
   PAUSED: ['PLAYING', 'MENU'],
+  QUESTION: ['PLAYING', 'GAME_OVER'],
   GAME_OVER: ['PLAYING', 'MENU'],
 };
 

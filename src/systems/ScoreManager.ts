@@ -1,10 +1,14 @@
-import { DIFFICULTY, SCORE, STORAGE_KEYS } from '../config/gameConfig';
+import { DIFFICULTY, SCORE } from '../config/gameConfig';
 import { readStored, writeStored } from '../core/storage';
 
 export class ScoreManager {
   private points = 0;
-  private bestScore = ScoreManager.loadBest();
+  private bestScore: number;
   private newBest = false;
+
+  constructor(private readonly storageKey: string) {
+    this.bestScore = ScoreManager.loadBest(storageKey);
+  }
 
   get current(): number {
     return Math.floor(this.points);
@@ -38,11 +42,11 @@ export class ScoreManager {
     if (this.current <= this.bestScore) return;
     this.bestScore = this.current;
     this.newBest = true;
-    writeStored(STORAGE_KEYS.bestScore, String(this.bestScore));
+    writeStored(this.storageKey, String(this.bestScore));
   }
 
-  private static loadBest(): number {
-    const stored = Number(readStored(STORAGE_KEYS.bestScore));
+  private static loadBest(key: string): number {
+    const stored = Number(readStored(key));
     return Number.isFinite(stored) && stored > 0 ? Math.floor(stored) : 0;
   }
 }

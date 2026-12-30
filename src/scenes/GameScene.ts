@@ -1,16 +1,20 @@
 import * as Phaser from 'phaser';
 import {
   CRUISE_SPEED,
+  DIFFICULTY,
   MAX_FRAME_SECONDS,
   MAX_STEP_SECONDS,
   PLAYER,
   RESTART_LOCK_MS,
   SCORE,
+  STUDY,
+  STUDY_DIFFICULTY,
 } from '../config/gameConfig';
 import { COLORS, hex } from '../config/theme';
 import { GameState } from '../core/gameState';
 import { vibrate } from '../core/haptics';
-import { audio, gameState, scores, skins, viewport } from '../core/services';
+import { audio, gameState, scores, skins, study, viewport } from '../core/services';
+import { listenToParent, sendToParent, STUDY_MODE, type ParentMessage, type QuestionReason } from '../core/studyBridge';
 import type { Obstacle } from '../entities/Obstacle';
 import type { PickupKind } from '../entities/Pickup';
 import { Player } from '../entities/Player';
@@ -19,6 +23,7 @@ import { DifficultyManager } from '../systems/DifficultyManager';
 import { InputController, type HoldAction } from '../systems/InputController';
 import { ObstacleManager } from '../systems/ObstacleManager';
 import { PickupManager } from '../systems/PickupManager';
+import type { QuestionResult } from '../systems/StudySession';
 import { ZoneManager } from '../systems/ZoneManager';
 import { Hud } from '../ui/Hud';
 import { Popups } from '../ui/Popups';
@@ -26,6 +31,7 @@ import { Backdrop } from '../world/Backdrop';
 import { Effects } from '../world/Effects';
 import { Ground } from '../world/Ground';
 import { bindLayout } from './bindLayout';
+import type { QuestionSceneData } from './QuestionScene';
 import { SCENES } from './sceneKeys';
 
 /** What the game-over screen shows about the last run. */
@@ -40,6 +46,7 @@ export interface RunSummary {
 const OVERLAYS: Partial<Record<GameState, string>> = {
   MENU: SCENES.menu,
   PAUSED: SCENES.pause,
+  QUESTION: SCENES.question,
   GAME_OVER: SCENES.gameOver,
 };
 
@@ -48,7 +55,7 @@ const OVERLAYS: Partial<Record<GameState, string>> = {
  * the page: the menu, pause and game-over screens are overlays on top of it.
  */
 export class GameScene extends Phaser.Scene {
-  private readonly difficulty = new DifficultyManager();
+  private readonly difficulty = new DifficultyManager(STUDY_MODE ? STUDY_DIFFICULTY : DIFFICULTY);
   private readonly combo = new ComboManager();
   private readonly zones = new ZoneManager();
   private backdrop!: Backdrop;
@@ -63,6 +70,8 @@ export class GameScene extends Phaser.Scene {
   private cells = 0;
   private recordAnnounced = false;
   private hasSlid = false;
+  /** Study mode: seconds since a crash that is still waiting for its revive question. */
+  private fallTime: number | null = null;
   /** Origin sits on the running surface, so children use ground-relative Y. */
   private track!: Phaser.GameObjects.Container;
   /** Speed at which the scenery moves; coasts to a stop after a crash. */
@@ -117,6 +126,8 @@ export class GameScene extends Phaser.Scene {
     const unsubscribe = gameState.onChange((next, previous) => this.handleState(next, previous));
     const unsubscribeSkin = skins.onChange(() => this.applySkin());
     this.applySkin();
+    const stopListening = study ? listenToParent((message) => this.handleParent(message)) : null;
+    // Ignored during a question, when the player is busy on the host page.
     const autoPause = (): void => void gameState.transition(GameState.Paused);
     this.game.events.on(Phaser.Core.Events.BLUR, autoPause);
     this.game.events.on(Phaser.Core.Events.HIDDEN, autoPause);
@@ -125,19 +136,25 @@ export class GameScene extends Phaser.Scene {
       input.destroy();
       unsubscribe();
       unsubscribeSkin();
+      stopListening?.();
       this.game.events.off(Phaser.Core.Events.BLUR, autoPause);
       this.game.events.off(Phaser.Core.Events.HIDDEN, autoPause);
     });
 
     this.scene.launch(SCENES.menu);
+    if (study) sendToParent({ type: 'ready' });
   }
 
   override update(time: number, deltaMs: number): void {
     const frame = Math.min(deltaMs / 1000, MAX_FRAME_SECONDS);
     switch (gameState.current) {
       case GameState.Playing:
-        this.updateRun(frame);
+        if (this.fallTime === null) this.updateRun(frame);
+        else this.updateFall(frame, this.fallTime);
         break;
+      case GameState.Question:
+        this.updateQuestion(frame, time / 1000);
+        return;
       case GameState.Menu:
         this.player.step(frame, CRUISE_SPEED);
         break;
@@ -190,9 +207,77 @@ export class GameScene extends Phaser.Scene {
     this.checkProgress();
 
     const hit = this.obstacles.findHit(this.player.y, this.player.bodyHeight);
-    if (!hit) return;
+    if (!hit) {
+      if (study?.owesZoneQuestion && this.isSafeToAsk(speed)) this.ask('zone');
+      return;
+    }
     if (this.shielded) this.breakShield(hit);
+    else if (study?.canRevive) this.fall();
     else gameState.transition(GameState.GameOver);
+  }
+
+  /** Crashes, but keeps the run open until the revive question is answered. */
+  private fall(): void {
+    this.fallTime = 0;
+    audio.stopMusic();
+    this.showCrash();
+  }
+
+  /** Lets the runner drop to the ground and the world stop before asking. */
+  private updateFall(frame: number, fallTime: number): void {
+    this.fallTime = fallTime + frame;
+    this.player.step(frame, 0);
+    this.scrollSpeed *= Math.exp(-7 * frame);
+    if (this.player.isGrounded && this.fallTime >= STUDY.fallSeconds) this.ask('revive');
+  }
+
+  private ask(reason: QuestionReason): void {
+    study?.ask(reason);
+    gameState.transition(GameState.Question);
+  }
+
+  /** The world stands still; only the colour fade, shield bubble and countdown move. */
+  private updateQuestion(frame: number, seconds: number): void {
+    this.effects.follow(this.player, this.shielded, 0, frame, seconds);
+    if (this.zones.update(frame)) {
+      this.backdrop.recolor(this.zones.palette);
+      this.ground.scroll(0);
+    }
+    if (study?.tick(frame)) gameState.transition(GameState.Playing);
+  }
+
+  private handleParent(message: ParentMessage): void {
+    switch (message.type) {
+      case 'start':
+        if (gameState.is(GameState.Menu) || gameState.is(GameState.GameOver)) gameState.transition(GameState.Playing);
+        break;
+      case 'answered':
+        this.applyResult(study?.answer(message.requestId, message.correct ? 'correct' : 'wrong'));
+        break;
+      case 'noQuestion':
+        this.applyResult(study?.answer(message.requestId, 'skipped'));
+        break;
+      case 'setMuted':
+        audio.setMuted(message.muted);
+        break;
+    }
+  }
+
+  private applyResult(result: QuestionResult | null | undefined): void {
+    if (!study || !result) return;
+    const { reason, outcome } = result;
+    if (reason === 'revive' && outcome === 'wrong') {
+      gameState.transition(GameState.GameOver);
+      return;
+    }
+    if (reason === 'zone' && outcome === 'correct') this.grantShield(PLAYER.x, -PLAYER.hitbox.height);
+
+    this.fallTime = null;
+    this.obstacles.clear();
+    this.player.reset();
+    this.player.freeze();
+    study.startCountdown();
+    window.focus(); // The answer was given on the host page, which now has the keyboard.
   }
 
   private readonly handlePickup = (kind: PickupKind, x: number, y: number): void => {
@@ -204,6 +289,10 @@ export class GameScene extends Phaser.Scene {
       audio.playCell(this.combo.chain);
       return;
     }
+    this.grantShield(x, y);
+  };
+
+  private grantShield(x: number, y: number): void {
     audio.playShieldUp();
     if (this.shielded) {
       scores.addBonus(SCORE.spareShield);
@@ -212,7 +301,7 @@ export class GameScene extends Phaser.Scene {
       this.shielded = true;
       this.popups.show(x, y - 30, 'SHIELD', COLORS.cyan);
     }
-  };
+  }
 
   private rewardNearMiss(): void {
     this.combo.add();
@@ -227,6 +316,7 @@ export class GameScene extends Phaser.Scene {
     if (this.zones.reach(this.difficulty.elapsed)) {
       audio.playFanfare();
       this.hud.announce(this.zones.name, COLORS.text);
+      study?.enterZone();
     }
     if (!this.recordAnnounced && scores.best > 0 && scores.current > scores.best) {
       this.recordAnnounced = true;
@@ -256,7 +346,12 @@ export class GameScene extends Phaser.Scene {
     this.effects.setTrailColor(hex(skins.current.colors.far));
   }
 
+  private isSafeToAsk(speed: number): boolean {
+    return this.player.isGrounded && !this.player.isSliding && this.obstacles.isClearFor(speed * STUDY.safeSeconds);
+  }
+
   private startOrResume(): void {
+    if (gameState.is(GameState.Question)) return; // Only an answer ends a question.
     if (gameState.is(GameState.GameOver) && gameState.msInState < RESTART_LOCK_MS) return;
     gameState.transition(GameState.Playing);
   }
@@ -266,19 +361,31 @@ export class GameScene extends Phaser.Scene {
     // Cells count towards new runners however the run ends.
     const runEnded = next === GameState.GameOver || (next === GameState.Menu && previous === GameState.Paused);
     const unlocked = runEnded ? skins.bank(this.cells) : null;
+    if (runEnded) study?.endRun(scores.current, this.zones.number, this.cells, this.combo.bestChain);
 
     switch (next) {
       case GameState.Playing:
-        if (previous !== GameState.Paused) this.beginRun();
-        audio.startMusic();
+        if (previous === GameState.Question) {
+          this.player.reset();
+          window.focus();
+        } else if (previous !== GameState.Paused) {
+          this.beginRun();
+        }
+        if (this.fallTime === null) audio.startMusic();
         break;
       case GameState.Paused:
         this.player.releaseControls(); // Releases are not seen while paused.
         this.scene.pause();
         audio.stopMusic();
         break;
+      case GameState.Question:
+        this.player.freeze();
+        audio.stopMusic();
+        break;
       case GameState.GameOver:
         this.endRun();
+        // After a revive question the crash has already been shown.
+        if (previous === GameState.Playing) this.showCrash();
         break;
       case GameState.Menu:
         this.resetWorld();
@@ -289,6 +396,11 @@ export class GameScene extends Phaser.Scene {
 
     const overlay = OVERLAYS[next];
     if (!overlay) return;
+    if (next === GameState.Question) {
+      const data: QuestionSceneData = { onContinue: () => this.applyResult(study?.skip()) };
+      this.scene.launch(overlay, data);
+      return;
+    }
     const summary: RunSummary = {
       cells: this.cells,
       bestChain: this.combo.bestChain,
@@ -301,7 +413,7 @@ export class GameScene extends Phaser.Scene {
   private resetWorld(): void {
     this.cameras.main.resetFX();
     this.difficulty.reset();
-    this.obstacles.reset(viewport.width);
+    this.obstacles.reset(viewport.width, this.difficulty);
     this.pickups.reset();
     this.combo.reset();
     this.zones.reset();
@@ -311,12 +423,15 @@ export class GameScene extends Phaser.Scene {
     this.shielded = false;
     this.cells = 0;
     this.recordAnnounced = false;
+    this.fallTime = null;
   }
 
   private beginRun(): void {
     skins.endPreview();
     this.resetWorld();
+    this.shielded = this.difficulty.profile.startsShielded;
     scores.reset();
+    study?.beginRun();
     this.hud.setScore(0);
     this.hud.show(scores.best);
   }
@@ -324,10 +439,13 @@ export class GameScene extends Phaser.Scene {
   private endRun(): void {
     scores.commit();
     audio.stopMusic();
+    this.hud.hide();
+  }
+
+  private showCrash(): void {
     audio.playCrash();
     this.player.crash();
     this.effects.crash(this.player.y);
-    this.hud.hide();
     this.shake(260, 12);
     vibrate(140);
     this.cameras.main.flash(180, 255, 46, 154);

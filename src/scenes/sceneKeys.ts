@@ -3,5 +3,6 @@ export const SCENES = {
   game: 'Game',
   menu: 'Menu',
   pause: 'Pause',
+  question: 'Question',
   gameOver: 'GameOver',
 } as const;

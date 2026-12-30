@@ -101,6 +101,12 @@ export class Player extends Phaser.GameObjects.Sprite {
     this.slideHeld = false;
   }
 
+  /** Holds the current picture until the next `reset`. */
+  freeze(): void {
+    this.releaseControls();
+    this.stop();
+  }
+
   crash(): void {
     this.crashed = true;
     this.sliding = false;

@@ -33,7 +33,18 @@ export const PLAYER = {
 /** Share of a touch screen, from the left, that slides instead of jumping. */
 export const TOUCH_SLIDE_ZONE = 0.4;
 
-export const DIFFICULTY = {
+export interface DifficultyProfile {
+  readonly startSpeed: number;
+  readonly maxSpeed: number;
+  readonly rampTime: number;
+  readonly reactionTime: { readonly easy: number; readonly hard: number };
+  readonly extraGapTime: { readonly easy: number; readonly hard: number };
+  readonly firstObstacleDelay: number;
+  readonly unlockScale: number;
+  readonly startsShielded: boolean;
+}
+
+export const DIFFICULTY: DifficultyProfile = {
   startSpeed: 380,
   maxSpeed: 800,
   /** Seconds to close ~63% of the gap between start and max speed. */
@@ -44,6 +55,32 @@ export const DIFFICULTY = {
   extraGapTime: { easy: 0.9, hard: 0.6 },
   /** Breathing room before the first obstacle enters the screen. */
   firstObstacleDelay: 0.7,
+  /** Stretches the times at which new obstacles unlock; 2 makes them appear twice as late. */
+  unlockScale: 1,
+  startsShielded: false,
+};
+
+/** Study mode: gentle enough that someone new to games still reaches several questions. */
+export const STUDY_DIFFICULTY: DifficultyProfile = {
+  startSpeed: 320,
+  maxSpeed: 500,
+  rampTime: 120,
+  reactionTime: { easy: 3.2, hard: 1.4 },
+  extraGapTime: { easy: 1, hard: 0.8 },
+  firstObstacleDelay: 1.5,
+  unlockScale: 3,
+  /** The first mistake is free. */
+  startsShielded: true,
+};
+
+export const STUDY = {
+  /** An obstacle closer than this many seconds delays a zone question. */
+  safeSeconds: 0.4,
+  /** Pause between a crash and its revive question, so the crash can be seen. */
+  fallSeconds: 0.6,
+  countdownSeconds: 3,
+  /** After this long without a reply the player may continue alone. */
+  replyTimeoutMs: 90_000,
 } as const;
 
 export const SCORE = {
@@ -94,6 +131,7 @@ export const RESTART_LOCK_MS = 400;
 
 export const STORAGE_KEYS = {
   bestScore: 'nexorun.bestScore',
+  studyBestScore: 'nexorun.study.bestScore',
   muted: 'nexorun.muted',
   totalCells: 'nexorun.totalCells',
   skin: 'nexorun.skin',

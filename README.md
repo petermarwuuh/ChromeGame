@@ -46,6 +46,15 @@ The app works offline once installed. Run the same command again to update it.
 | Start / restart | Space or Enter               | On-screen button    |
 | Sound on / off | M                             | Sound button        |
 
+## Study mode
+
+Another page of the same site can host the game in an iframe with `?mode=study`. The game then stops at each
+new zone, and once after a crash, and asks that page for a question. The page draws the question and sends back
+the result. All messages are listed in `src/core/studyBridge.ts`; the pace is `STUDY_DIFFICULTY` in
+`src/config/gameConfig.ts`. Opened without an iframe, `?mode=study` is the normal game.
+
+To try it, run `npm run dev` and open `/dev/study.html`.
+
 ## Code map
 
 ```
@@ -53,7 +62,7 @@ src/
   main.ts      Boots Phaser
   config/      Gameplay tuning, obstacle table, zones, colours
   core/        Game state machine, viewport scaling, storage, shared services
-  scenes/      Boot, Game (the world) and the Menu / Pause / GameOver overlays
+  scenes/      Boot, Game (the world) and the Menu / Pause / Question / GameOver overlays
   entities/    Player, Obstacle, Pickup
   systems/     Input, obstacles, pickups, combo, zones, runner unlocks, difficulty, score, audio, music
   world/       Parallax backdrop, ground, particles
@@ -67,4 +76,4 @@ src/
 - **New obstacle:** add a row to `src/config/obstacles.ts` and a painter to `src/graphics/obstacleArt.ts`.
 - **Recorded audio:** sounds are synthesised in `src/systems/AudioManager.ts`; replace the body of a
   `play...` method to use a file instead.
-- **Flow:** everything follows `GameStateMachine` (`MENU`, `PLAYING`, `PAUSED`, `GAME_OVER`).
+- **Flow:** everything follows `GameStateMachine` (`MENU`, `PLAYING`, `PAUSED`, `QUESTION`, `GAME_OVER`).

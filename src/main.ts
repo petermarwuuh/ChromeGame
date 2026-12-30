@@ -3,12 +3,13 @@ import '@fontsource/oxanium/latin-500.css';
 import '@fontsource/oxanium/latin-700.css';
 import './style.css';
 import { COLORS, FONT_FAMILY } from './config/theme';
-import { audio, gameState, scores, viewport } from './core/services';
+import { audio, gameState, scores, study, viewport } from './core/services';
 import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
 import { PauseScene } from './scenes/PauseScene';
+import { QuestionScene } from './scenes/QuestionScene';
 
 const FONT_TIMEOUT_MS = 2500;
 
@@ -41,12 +42,12 @@ async function launch(): Promise<void> {
     audio: { noAudio: true }, // AudioManager synthesises sound itself.
     disableContextMenu: true,
     banner: false,
-    scene: [BootScene, GameScene, MenuScene, PauseScene, GameOverScene],
+    scene: [BootScene, GameScene, MenuScene, PauseScene, QuestionScene, GameOverScene],
   });
   viewport.attach(game, parent);
 
   // Handle for debugging and automated play-testing; stripped from production builds.
-  if (import.meta.env.DEV) Object.assign(window, { nexorun: { game, gameState, scores, viewport } });
+  if (import.meta.env.DEV) Object.assign(window, { nexorun: { game, gameState, scores, study, viewport } });
 }
 
 void launch();
